@@ -1,3 +1,4 @@
+import Link from "next/link";
 import Logo from "./Logo";
 
 // modern hero section with punchy dual-line heading and sleek curved studio card
@@ -18,12 +19,12 @@ export default function Hero() {
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            <a
-              href="#signup"
+            <Link
+              href="/signup"
               className="px-5 py-2.5 bg-terracotta text-white text-xs font-semibold rounded-lg hover:opacity-90 transition-opacity shadow-sm"
             >
               Start Building Free
-            </a>
+            </Link>
             <a
               href="#features"
               className="px-5 py-2.5 border border-theme bg-surface-subtle text-primary text-xs font-medium rounded-lg hover:border-terracotta transition-colors"

@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 // modern call to action banner component with rounded-lg buttons
 export default function CtaBanner() {
   return (
@@ -12,18 +14,18 @@ export default function CtaBanner() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <a
-            href="#signup"
+          <Link
+            href="/signup"
             className="px-6 py-3 bg-terracotta text-white text-xs font-semibold rounded-lg hover:opacity-90 transition-opacity shadow-sm"
           >
             Start Free Today
-          </a>
-          <a
-            href="#docs"
+          </Link>
+          <Link
+            href="/docs"
             className="px-6 py-3 border border-white/30 bg-white/10 text-white text-xs font-medium rounded-lg hover:bg-white/20 transition-colors"
           >
             Read Documentation
-          </a>
+          </Link>
         </div>
       </div>
     </section>
