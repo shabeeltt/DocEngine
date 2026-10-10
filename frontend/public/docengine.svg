@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <style>
+    .mark-stroke { stroke: #2A3B5F; }
+    .mark-node { fill: #D98F56; }
+    @media (prefers-color-scheme: dark) {
+      .mark-stroke { stroke: #F1F1F0; }
+    }
+  </style>
+  <!-- docengine adaptive brand mark -->
+  <path class="mark-stroke" d="M 32 16 L 32 144" stroke-width="24" stroke-linecap="butt" />
+  <path class="mark-stroke" d="M 32 240 L 32 208 C 32 160 64 126 96 92" stroke-width="24" stroke-linecap="butt" />
+  <path class="mark-stroke" d="M 96 44 L 96 190" stroke-width="24" stroke-linecap="butt" />
+  <path class="mark-stroke" d="M 88 52 H 144 C 188 52 216 86 216 122 C 216 158 188 190 144 190 H 88" stroke-width="24" stroke-linecap="butt" />
+  <circle class="mark-node" cx="96" cy="190" r="24" />
+  <circle class="mark-node" cx="216" cy="122" r="24" />
+</svg>

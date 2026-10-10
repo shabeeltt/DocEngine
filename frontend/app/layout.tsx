@@ -1,0 +1,66 @@
+import type { Metadata, Viewport } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
+import "./globals.css";
+
+const geistSans = Geist({
+  variable: "--font-geist-sans",
+  subsets: ["latin"],
+});
+
+const geistMono = Geist_Mono({
+  variable: "--font-geist-mono",
+  subsets: ["latin"],
+});
+
+export const metadata: Metadata = {
+  title: "DocEngine — Visual Template Designer & PDF Generation",
+  description: "Design document templates with dynamic variables. Batch-generate PDFs by uploading Excel files or automate delivery with a single REST API call.",
+  icons: {
+    icon: "/icon.svg",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F1F1F0" },
+    { media: "(prefers-color-scheme: dark)", color: "#0C1017" },
+  ],
+};
+
+// root layout configuring html shell, fonts, and base styling
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="en" suppressHydrationWarning className={`scroll-smooth ${geistSans.variable} ${geistMono.variable}`}>
+      <head>
+        {/* script to prevent flash of wrong theme and reset scroll on refresh */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              try {
+                const saved = localStorage.getItem('docengine-theme');
+                const dark = saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                if (dark) document.documentElement.classList.add('dark');
+              } catch (_) {}
+              try {
+                if ('scrollRestoration' in history) {
+                  history.scrollRestoration = 'manual';
+                }
+                if (window.location.hash) {
+                  history.replaceState(null, '', window.location.pathname + window.location.search);
+                }
+                window.scrollTo(0, 0);
+              } catch (_) {}
+            `,
+          }}
+        />
+      </head>
+      <body className="min-h-screen antialiased bg-page text-primary">
+        {children}
+      </body>
+    </html>
+  );
+}

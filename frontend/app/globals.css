@@ -1,0 +1,117 @@
+@import "tailwindcss";
+
+html {
+  scroll-behavior: smooth;
+}
+
+:root {
+  color-scheme: light;
+  --bg-page: #F1F1F0;
+  --bg-surface: #FFFFFF;
+  --bg-surface-subtle: #F6F6F4;
+  --border-color: #DCDCDA;
+  --border-subtle: #E8E8E5;
+  --text-primary: #2A3B5F;
+  --text-muted: #526384;
+  --brand-terracotta: #D98F56;
+  --brand-terracotta-hover: #C57C45;
+  --cta-banner-bg: #2A3B5F;
+  --cta-banner-fg: #F1F1F0;
+  --button-nav-bg: #2A3B5F;
+  --button-nav-fg: #F1F1F0;
+  --button-nav-hover: #1E2B45;
+  --scrollbar-track: #F1F1F0;
+  --scrollbar-thumb: #CBD5E1;
+  --scrollbar-thumb-hover: #94A3B8;
+}
+
+html.dark {
+  color-scheme: dark;
+  --bg-page: #0C1017;
+  --bg-surface: #141A23;
+  --bg-surface-subtle: #1C2330;
+  --border-color: #263040;
+  --border-subtle: #1E2735;
+  --text-primary: #F1F5F9;
+  --text-muted: #94A3B8;
+  --brand-terracotta: #D98F56;
+  --brand-terracotta-hover: #E4A26E;
+  --cta-banner-bg: #141C28;
+  --cta-banner-fg: #F1F5F9;
+  --button-nav-bg: #D98F56;
+  --button-nav-fg: #FFFFFF;
+  --button-nav-hover: #C57C45;
+  --scrollbar-track: #0C1017;
+  --scrollbar-thumb: #263040;
+  --scrollbar-thumb-hover: #3E4F66;
+}
+
+/* theme utilities ensuring explicit non-transparent application */
+.bg-page { background-color: var(--bg-page) !important; }
+.bg-surface { background-color: var(--bg-surface) !important; }
+.bg-surface-subtle { background-color: var(--bg-surface-subtle) !important; }
+.border-theme { border-color: var(--border-color) !important; }
+.border-subtle { border-color: var(--border-subtle) !important; }
+.text-primary { color: var(--text-primary) !important; }
+.text-muted { color: var(--text-muted) !important; }
+.bg-cta-banner { background-color: var(--cta-banner-bg) !important; color: var(--cta-banner-fg) !important; }
+.bg-nav-btn { background-color: var(--button-nav-bg) !important; color: var(--button-nav-fg) !important; }
+.bg-nav-btn:hover { background-color: var(--button-nav-hover) !important; }
+.bg-terracotta { background-color: var(--brand-terracotta) !important; }
+.bg-terracotta:hover { background-color: var(--brand-terracotta-hover) !important; }
+.text-terracotta { color: var(--brand-terracotta) !important; }
+
+/* hide next.js dev indicator badge */
+nextjs-portal,
+[data-nextjs-dev-indicator] {
+  display: none !important;
+}
+
+/* custom themed scrollbar */
+html,
+body,
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+html::-webkit-scrollbar-track,
+body::-webkit-scrollbar-track,
+*::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+
+html::-webkit-scrollbar-thumb,
+body::-webkit-scrollbar-thumb,
+*::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: 9999px;
+  border: 2px solid var(--scrollbar-track);
+}
+
+html::-webkit-scrollbar-thumb:hover,
+body::-webkit-scrollbar-thumb:hover,
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+* {
+  transition-property: background-color, border-color, color, fill, stroke;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  transition-duration: 200ms;
+}
+
+body {
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+

@@ -1,0 +1,32 @@
+# Dependencies
+**/node_modules/
+.pnp/
+.pnp.js
+
+# Next.js Frontend
+frontend/.next/
+frontend/out/
+
+# Worker Outputs / Test PDFs
+worker/*.pdf
+*.pdf
+
+# Environment Variables
+.env
+frontend/.env
+worker/.env
+
+# Logs & System Files
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+
+# IDEs
+.idea/
+.vscode/
+
+# Local Notes
+AGENTS.md
+plans.txt
