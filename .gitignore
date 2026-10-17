@@ -13,8 +13,11 @@ worker/*.pdf
 
 # Environment Variables
 .env
+.env*.local
 frontend/.env
+frontend/.env*.local
 worker/.env
+worker/.env*.local
 
 # Logs & System Files
 npm-debug.log*

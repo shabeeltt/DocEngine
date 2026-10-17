@@ -1,31 +1,11 @@
-import Link from "next/link";
-import Logo from "../components/Logo";
-import ThemeToggle from "../components/ThemeToggle";
+import Navbar from "../components/Navbar";
+import Footer from "../components/Footer";
 
 // privacy policy page detailing transient document processing and storage
 export default function PrivacyPage() {
   return (
     <div className="min-h-screen bg-page flex flex-col justify-between">
-      {/* top navbar */}
-      <header className="h-16 px-6 lg:px-12 flex items-center justify-between border-b border-theme bg-surface sticky top-0 z-30">
-        <Link href="/" className="flex items-center gap-2.5 text-primary">
-          <Logo size={28} />
-          <span className="font-bold text-base tracking-tight">DocEngine</span>
-        </Link>
-
-        <div className="flex items-center gap-4 text-xs font-medium">
-          <ThemeToggle />
-          <Link href="/docs" className="text-muted hover:text-primary transition-colors">
-            Documentation
-          </Link>
-          <Link
-            href="/signin"
-            className="text-muted hover:text-primary transition-colors px-2"
-          >
-            Sign in
-          </Link>
-        </div>
-      </header>
+      <Navbar />
 
       {/* main content */}
       <main className="flex-1 w-full max-w-4xl mx-auto px-6 py-12 space-y-10">
@@ -79,21 +59,7 @@ export default function PrivacyPage() {
         </section>
       </main>
 
-      {/* bottom footer */}
-      <footer className="h-16 border-t border-theme bg-surface px-6 lg:px-12 flex items-center justify-between text-xs text-muted">
-        <Link href="/" className="flex items-center gap-2.5 text-primary">
-          <Logo size={20} />
-          <span className="font-semibold">DocEngine</span>
-        </Link>
-        <div className="flex items-center gap-6">
-          <Link href="/docs" className="hover:text-primary transition-colors">
-            Documentation
-          </Link>
-          <Link href="/signin" className="hover:text-primary transition-colors">
-            Sign in
-          </Link>
-        </div>
-      </footer>
+      <Footer />
     </div>
   );
 }

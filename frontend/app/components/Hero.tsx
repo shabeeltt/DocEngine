@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Logo from "./Logo";
+import HeroCallToAction from "./HeroCallToAction";
 
 // modern hero section with punchy dual-line heading and sleek curved studio card
 export default function Hero() {
@@ -18,20 +19,7 @@ export default function Hero() {
             Create dynamic document templates visually. Batch generate personalized PDFs by uploading spreadsheets, or automate delivery directly via REST API.
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center gap-3">
-            <Link
-              href="/signup"
-              className="px-5 py-2.5 bg-terracotta text-white text-xs font-semibold rounded-lg hover:opacity-90 transition-opacity shadow-sm"
-            >
-              Start Building Free
-            </Link>
-            <a
-              href="#features"
-              className="px-5 py-2.5 border border-theme bg-surface-subtle text-primary text-xs font-medium rounded-lg hover:border-terracotta transition-colors"
-            >
-              How It Works
-            </a>
-          </div>
+          <HeroCallToAction />
 
           {/* quick highlights */}
           <div className="mt-12 pt-6 border-t border-subtle w-full grid grid-cols-2 gap-4 text-left">

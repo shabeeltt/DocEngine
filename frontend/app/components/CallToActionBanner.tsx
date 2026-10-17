@@ -1,7 +1,30 @@
-import Link from "next/link";
+"use client";
 
-// modern call to action banner component with rounded-lg buttons
-export default function CtaBanner() {
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { createClient } from "../utils/supabase/client";
+
+// call to action banner component with dynamic auth state
+export default function CallToActionBanner() {
+  const [user, setUser] = useState<any>(null);
+
+  useEffect(() => {
+    const supabase = createClient();
+    supabase.auth.getUser().then(({ data }) => {
+      setUser(data.user);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, []);
+
   return (
     <section className="w-full px-6 lg:px-12 py-16 bg-cta-banner border-b border-theme text-white">
       <div className="w-full flex flex-col md:flex-row items-start md:items-center justify-between gap-8">
@@ -15,10 +38,10 @@ export default function CtaBanner() {
         </div>
         <div className="flex items-center gap-3">
           <Link
-            href="/signup"
+            href={user ? "/console" : "/signup"}
             className="px-6 py-3 bg-terracotta text-white text-xs font-semibold rounded-lg hover:opacity-90 transition-opacity shadow-sm"
           >
-            Start Free Today
+            {user ? "Open Console" : "Start Free Today"}
           </Link>
           <Link
             href="/docs"

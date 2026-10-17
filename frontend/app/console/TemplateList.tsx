@@ -1,0 +1,167 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { createClient } from "../utils/supabase/client";
+import ConfirmationDialog from "../components/ConfirmationDialog";
+
+export interface TemplateRow {
+  id: string;
+  name: string;
+  description: string | null;
+  page_size: string;
+  orientation: string;
+  schema_json: { sections?: any[] };
+  created_at: string;
+  updated_at: string;
+}
+
+interface TemplateListProps {
+  templates: TemplateRow[];
+  userId: string;
+  onOpenCreate: () => void;
+}
+
+export default function TemplateList({
+  templates,
+  userId,
+  onOpenCreate,
+}: TemplateListProps) {
+  const router = useRouter();
+  const [templateToDelete, setTemplateToDelete] = useState<{ id: string; name: string } | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const handleConfirmDelete = async () => {
+    if (!templateToDelete) return;
+    setDeletingId(templateToDelete.id);
+
+    try {
+      const supabase = createClient();
+      await supabase.from("templates").delete().eq("id", templateToDelete.id);
+      router.refresh();
+      setTemplateToDelete(null);
+    } catch (err) {
+      console.error("Failed to delete template:", err);
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  // helper to extract variable tokens from sections
+  const extractVariables = (sections?: any[]): string[] => {
+    if (!sections || !Array.isArray(sections)) return [];
+    const text = JSON.stringify(sections);
+    const matches = text.match(/\{\{([a-zA-Z0-9_-]+)\}\}/g);
+    if (!matches) return [];
+    return Array.from(new Set(matches)).slice(0, 5);
+  };
+
+  if (templates.length === 0) {
+    return (
+      <div className="border border-dashed border-theme rounded-xl p-12 text-center bg-surface">
+        <h3 className="text-sm font-bold text-primary tracking-tight">
+          No templates found
+        </h3>
+        <p className="text-xs text-muted mt-1 max-w-sm mx-auto leading-normal">
+          Get started by creating your first document template with dynamic variables and automated PDF rendering.
+        </p>
+        <button
+          onClick={onOpenCreate}
+          className="mt-4 px-4 py-2 bg-nav-btn font-semibold text-xs rounded-lg transition-colors cursor-pointer shadow-sm"
+        >
+          Create First Template
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      {templates.map((template) => {
+        const vars = extractVariables(template.schema_json?.sections);
+        const sectionsCount = template.schema_json?.sections?.length || 0;
+
+        return (
+          <div
+            key={template.id}
+            className="border border-theme bg-surface rounded-xl p-5 flex flex-col justify-between hover:border-terracotta/40 transition-colors shadow-xs"
+          >
+            <div>
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="font-bold text-sm text-primary tracking-tight line-clamp-1">
+                  {template.name}
+                </h3>
+                <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded bg-surface-subtle border border-theme text-muted shrink-0">
+                  {template.page_size}
+                </span>
+              </div>
+
+              {template.description && (
+                <p className="text-xs text-muted mt-1 line-clamp-2 leading-normal">
+                  {template.description}
+                </p>
+              )}
+
+              <div className="mt-4 flex flex-wrap gap-1.5 items-center">
+                <span className="text-[10px] text-muted font-medium mr-1">
+                  {sectionsCount} {sectionsCount === 1 ? "block" : "blocks"}:
+                </span>
+                {vars.map((v) => (
+                  <span
+                    key={v}
+                    className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-subtle border border-subtle text-terracotta font-medium"
+                  >
+                    {v}
+                  </span>
+                ))}
+                {vars.length === 0 && (
+                  <span className="text-[10px] text-muted italic">no variables</span>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-6 pt-3 border-t border-theme flex items-center justify-between text-xs">
+              <div className="flex items-center gap-2">
+                <Link
+                  href={`/editor/${template.id}`}
+                  className="px-3 py-1.5 bg-nav-btn font-semibold text-[11px] rounded-lg transition-colors shadow-xs"
+                >
+                  Edit Designer
+                </Link>
+                <Link
+                  href={`/batch/${template.id}`}
+                  className="px-2.5 py-1.5 border border-theme hover:border-terracotta/50 bg-surface-subtle font-medium text-[11px] text-primary rounded-lg transition-colors"
+                >
+                  Run Batch
+                </Link>
+              </div>
+
+              <button
+                onClick={() => setTemplateToDelete({ id: template.id, name: template.name })}
+                disabled={deletingId === template.id}
+                className="text-muted hover:text-red-500 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        );
+      })}
+
+      <ConfirmationDialog
+        isOpen={!!templateToDelete}
+        title="Delete Document Template"
+        description={`Are you sure you want to delete "${templateToDelete?.name}"?`}
+        confirmLabel="Permanently Delete"
+        cancelLabel="Cancel"
+        variant="danger"
+        requireVerificationText="DELETE"
+        verificationPrompt={`This action is non-reversible. The template "${templateToDelete?.name}" and all its blocks will be deleted permanently.`}
+        isLoading={deletingId !== null}
+        onConfirm={handleConfirmDelete}
+        onClose={() => setTemplateToDelete(null)}
+      />
+    </div>
+  );
+}

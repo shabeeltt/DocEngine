@@ -1,0 +1,212 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "../utils/supabase/client";
+import { DEFAULT_INVOICE_TEMPLATE, TemplateModel } from "../utils/templateTypes";
+
+interface CreateTemplateModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  userId: string;
+}
+
+export default function CreateTemplateModal({
+  isOpen,
+  onClose,
+  userId,
+}: CreateTemplateModalProps) {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [preset, setPreset] = useState<"invoice" | "blank">("invoice");
+  const [pageSize, setPageSize] = useState<"A4" | "Letter">("A4");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!isOpen) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) {
+      setError("Template name is required.");
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    const templateData: TemplateModel =
+      preset === "invoice"
+        ? {
+            ...DEFAULT_INVOICE_TEMPLATE,
+            name: name.trim(),
+            pageSize,
+          }
+        : {
+            name: name.trim(),
+            description: "Custom document layout",
+            pageSize,
+            orientation: "portrait",
+            primaryColor: "#2A3B5F",
+            accentColor: "#D98F56",
+            sections: [
+              {
+                id: "sec_header",
+                type: "header",
+                config: {
+                  companyName: "Acme Corp",
+                  documentTitle: name.trim().toUpperCase(),
+                },
+              },
+            ],
+            sampleData: {},
+          };
+
+    try {
+      const supabase = createClient();
+      const { data, error: insertError } = await supabase
+        .from("templates")
+        .insert({
+          user_id: userId,
+          name: name.trim(),
+          description: templateData.description || "",
+          page_size: pageSize,
+          orientation: "portrait",
+          schema_json: { sections: templateData.sections },
+          sample_data: templateData.sampleData,
+        })
+        .select()
+        .single();
+
+      if (insertError) {
+        setError(insertError.message);
+        setLoading(false);
+        return;
+      }
+
+      setLoading(false);
+      onClose();
+      router.refresh();
+      if (data?.id) {
+        router.push(`/editor/${data.id}`);
+      }
+    } catch (err: any) {
+      setError(err.message || "Failed to create template.");
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+      <div className="w-full max-w-md border border-theme bg-surface rounded-lg p-5 shadow-2xl">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-base font-bold text-primary tracking-tight">
+            Create Document Template
+          </h2>
+          <button
+            onClick={onClose}
+            className="text-muted hover:text-primary text-xs font-semibold px-2 py-1 cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-primary mb-1.5">
+              Template Name
+            </label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Standard Commercial Invoice"
+              autoFocus
+              className="w-full h-9 px-3 text-xs bg-surface border border-theme rounded-md text-primary placeholder:text-muted focus:outline-none focus:border-terracotta transition-colors"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-primary mb-1.5">
+              Starting Preset
+            </label>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setPreset("invoice")}
+                className={`p-3 text-left border rounded-md transition-colors cursor-pointer ${
+                  preset === "invoice"
+                    ? "border-terracotta bg-surface-subtle"
+                    : "border-theme bg-surface hover:border-terracotta/50"
+                }`}
+              >
+                <div className="font-semibold text-primary">Invoice with QR</div>
+                <div className="text-[11px] text-muted mt-1 leading-normal">
+                  Pre-configured line items table, metadata grid, and verification QR code.
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPreset("blank")}
+                className={`p-3 text-left border rounded-lg transition-colors cursor-pointer ${
+                  preset === "blank"
+                    ? "border-terracotta bg-surface-subtle"
+                    : "border-theme bg-surface hover:border-terracotta/50"
+                }`}
+              >
+                <div className="font-semibold text-primary">Blank Canvas</div>
+                <div className="text-[11px] text-muted mt-1 leading-normal">
+                  Start with a simple minimal header section and build custom blocks.
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-primary mb-1.5">
+              Page Format
+            </label>
+            <div className="flex gap-2">
+              {(["A4", "Letter"] as const).map((size) => (
+                <button
+                  key={size}
+                  type="button"
+                  onClick={() => setPageSize(size)}
+                  className={`flex-1 py-1.5 text-xs font-semibold border rounded-lg transition-colors cursor-pointer ${
+                    pageSize === size
+                      ? "border-terracotta bg-surface-subtle text-primary"
+                      : "border-theme bg-surface text-muted hover:border-terracotta/50"
+                  }`}
+                >
+                  {size}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {error && (
+            <p className="text-[11px] text-red-500 font-medium">{error}</p>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-theme">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3 py-1.5 text-xs font-medium text-muted hover:text-primary transition-colors cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={loading}
+              className="px-4 py-1.5 bg-nav-btn font-semibold text-xs rounded-md transition-colors cursor-pointer disabled:opacity-50 shadow-sm"
+            >
+              {loading ? "Creating..." : "Create Template"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
