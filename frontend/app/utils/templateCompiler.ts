@@ -1,0 +1,238 @@
+import QRCode from "qrcode";
+import {
+  TemplateModel,
+  HeaderConfig,
+  MetadataGridConfig,
+  ItemsTableConfig,
+  CodeVerificationConfig,
+  TextBlockConfig,
+} from "./templateTypes";
+
+// helper to extract variable tokens from sections
+export function extractTemplateVariables(sections?: any[]): string[] {
+  if (!sections || !Array.isArray(sections)) return [];
+  const text = JSON.stringify(sections);
+  const matches = text.match(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g);
+  if (!matches) return [];
+  const cleaned = matches.map((m) => m.replace(/[\{\}\s]/g, ""));
+  return Array.from(new Set(cleaned));
+}
+
+// helper to interpolate {{variable}} strings using provided data
+export function interpolateText(text: string, data: Record<string, any>): string {
+  if (!text) return "";
+  return text.replace(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g, (_match, key) => {
+    return data[key] !== undefined ? String(data[key]) : `{{${key}}}`;
+  });
+}
+
+// compile structured template into clean, standalone print-ready html
+export async function compileTemplateToHtml(
+  template: TemplateModel,
+  data: Record<string, any>
+): Promise<string> {
+  const primaryColor = template.primaryColor || "#2A3B5F";
+  const accentColor = template.accentColor || "#D98F56";
+  const isA4 = template.pageSize !== "Letter";
+
+  const renderedSections: string[] = [];
+
+  for (const section of template.sections) {
+    switch (section.type) {
+      case "header": {
+        const cfg = section.config as HeaderConfig;
+        const company = interpolateText(cfg.companyName, data);
+        const title = interpolateText(cfg.documentTitle, data);
+        const tagline = cfg.tagline ? interpolateText(cfg.tagline, data) : "";
+
+        renderedSections.push(`
+          <div class="header-section" style="display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 24px; border-bottom: 2px solid ${primaryColor}; margin-bottom: 24px;">
+            <div>
+              <div style="font-size: 20px; font-weight: 700; color: ${primaryColor}; letter-spacing: -0.02em;">${company}</div>
+              ${tagline ? `<div style="font-size: 11px; color: #526384; margin-top: 4px;">${tagline}</div>` : ""}
+            </div>
+            <div style="text-align: right;">
+              <div style="font-size: 24px; font-weight: 800; color: ${accentColor}; letter-spacing: -0.03em;">${title}</div>
+            </div>
+          </div>
+        `);
+        break;
+      }
+
+      case "metadata_grid": {
+        const cfg = section.config as MetadataGridConfig;
+        const cols = cfg.columns || 3;
+        const fieldsHtml = (cfg.fields || [])
+          .map((f) => {
+            const val = interpolateText(f.value, data);
+            return `
+            <div style="background: #F6F6F4; border: 1px solid #DCDCDA; border-radius: 8px; padding: 10px 14px;">
+              <div style="font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: #526384;">${f.label}</div>
+              <div style="font-size: 13px; font-weight: 600; color: ${primaryColor}; margin-top: 4px;">${val}</div>
+            </div>
+          `;
+          })
+          .join("");
+
+        renderedSections.push(`
+          <div style="display: grid; grid-template-columns: repeat(${cols}, minmax(0, 1fr)); gap: 12px; margin-bottom: 24px;">
+            ${fieldsHtml}
+          </div>
+        `);
+        break;
+      }
+
+      case "items_table": {
+        const cfg = section.config as ItemsTableConfig;
+        const rows = Array.isArray(data[cfg.dataKey]) ? data[cfg.dataKey] : [];
+
+        const headersHtml = (cfg.columns || [])
+          .map(
+            (c) => `
+            <th style="padding: 10px 12px; text-align: ${c.align || "left"}; width: ${c.width || "auto"}; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #526384; border-bottom: 1px solid #DCDCDA;">
+              ${c.label}
+            </th>
+          `
+          )
+          .join("");
+
+        const bodyRowsHtml =
+          rows.length > 0
+            ? rows
+                .map(
+                  (row: any) => `
+              <tr style="border-bottom: 1px solid #E8E8E5;">
+                ${(cfg.columns || [])
+                  .map(
+                    (col) => `
+                  <td style="padding: 10px 12px; font-size: 12px; color: ${primaryColor}; text-align: ${col.align || "left"};">
+                    ${row[col.key] !== undefined ? String(row[col.key]) : "-"}
+                  </td>
+                `
+                  )
+                  .join("")}
+              </tr>
+            `
+                )
+                .join("")
+            : `
+              <tr>
+                <td colspan="${cfg.columns?.length || 1}" style="padding: 18px; text-align: center; color: #526384; font-size: 12px; font-style: italic;">
+                  No line items provided
+                </td>
+              </tr>
+            `;
+
+        const totalsHtml =
+          cfg.showTotals && cfg.totalValue
+            ? `
+            <tfoot>
+              <tr>
+                <td colspan="${(cfg.columns?.length || 2) - 1}" style="padding: 14px 12px; text-align: right; font-size: 12px; font-weight: 700; color: #526384;">
+                  ${cfg.totalLabel || "Grand Total"}:
+                </td>
+                <td style="padding: 14px 12px; text-align: right; font-size: 15px; font-weight: 800; color: ${primaryColor};">
+                  ${interpolateText(cfg.totalValue, data)}
+                </td>
+              </tr>
+            </tfoot>
+          `
+            : "";
+
+        renderedSections.push(`
+          <div style="margin-bottom: 24px; border: 1px solid #DCDCDA; border-radius: 8px; overflow: hidden; background: #FFFFFF;">
+            <table style="width: 100%; border-collapse: collapse; text-align: left;">
+              <thead style="background: #F6F6F4;">
+                <tr>${headersHtml}</tr>
+              </thead>
+              <tbody>${bodyRowsHtml}</tbody>
+              ${totalsHtml}
+            </table>
+          </div>
+        `);
+        break;
+      }
+
+      case "code_verification": {
+        const cfg = section.config as CodeVerificationConfig;
+        const rawValue = interpolateText(cfg.value, data);
+        let qrDataUrl = "";
+
+        try {
+          qrDataUrl = await QRCode.toDataURL(rawValue || "https://docengine.dev", {
+            width: 120,
+            margin: 1,
+            color: {
+              dark: primaryColor,
+              light: "#FFFFFF",
+            },
+          });
+        } catch (e) {
+          console.error("failed to generate qr code:", e);
+        }
+
+        renderedSections.push(`
+          <div style="display: flex; align-items: center; gap: 16px; padding: 14px 16px; border: 1px dashed #DCDCDA; border-radius: 8px; margin-bottom: 24px; background: #FDFDFD;">
+            ${qrDataUrl ? `<img src="${qrDataUrl}" width="72" height="72" style="display: block; border-radius: 4px; border: 1px solid #DCDCDA;" alt="Verification QR" />` : ""}
+            <div>
+              <div style="font-size: 11px; font-weight: 700; color: ${primaryColor}; text-transform: uppercase; letter-spacing: 0.04em;">
+                ${cfg.label || "Authenticity Verification"}
+              </div>
+              <div style="font-size: 11px; color: #526384; margin-top: 2px;">
+                ${cfg.caption || "Scan to verify this document against secure database records."}
+              </div>
+              <div style="font-size: 10px; font-family: monospace; color: ${accentColor}; margin-top: 4px; word-break: break-all;">
+                ${rawValue}
+              </div>
+            </div>
+          </div>
+        `);
+        break;
+      }
+
+      case "text_block": {
+        const cfg = section.config as TextBlockConfig;
+        const content = interpolateText(cfg.content, data);
+        renderedSections.push(`
+          <div style="padding: 14px 16px; background: #F6F6F4; border: 1px solid #DCDCDA; border-radius: 8px; margin-bottom: 24px;">
+            ${cfg.heading ? `<div style="font-size: 11px; font-weight: 700; color: ${primaryColor}; text-transform: uppercase; margin-bottom: 4px;">${cfg.heading}</div>` : ""}
+            <div style="font-size: 11px; color: #526384; line-height: 1.6; white-space: pre-wrap;">${content}</div>
+          </div>
+        `);
+        break;
+      }
+    }
+  }
+
+  return `
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="UTF-8" />
+      <title>${template.name}</title>
+      <style>
+        @page {
+          size: ${isA4 ? "A4" : "letter"} portrait;
+          margin: 15mm;
+        }
+        * {
+          box-sizing: border-box;
+          margin: 0;
+          padding: 0;
+        }
+        body {
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+          background-color: #FFFFFF;
+          color: ${primaryColor};
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+          padding: 24px;
+        }
+      </style>
+    </head>
+    <body>
+      ${renderedSections.join("\n")}
+    </body>
+    </html>
+  `;
+}

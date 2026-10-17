@@ -2,7 +2,7 @@ import express, { Request, Response } from 'express';
 import puppeteer from 'puppeteer';
 
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: "10mb" }));
 
 interface RenderRequest {
     htmlContent: string;
