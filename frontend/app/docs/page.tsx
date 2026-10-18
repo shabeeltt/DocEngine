@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import Logo from "../components/Logo";
 import ThemeToggle from "../components/ThemeToggle";
+import CodeSnippetBlock from "../components/CodeSnippetBlock";
 import { createClient } from "../utils/supabase/client";
 
 // interactive documentation & developer api reference
@@ -25,6 +26,37 @@ export default function DocsPage() {
 
     return () => {
       subscription.unsubscribe();
+    };
+  }, []);
+
+  // automatically update active section on scroll
+  useEffect(() => {
+    const sectionIds = [
+      "overview",
+      "variables",
+      "dynamic-codes",
+      "spreadsheet-batching",
+      "rest-api",
+      "code-examples",
+    ];
+
+    const handleScroll = () => {
+      const scrollPosition = window.scrollY + 160;
+
+      for (let i = sectionIds.length - 1; i >= 0; i--) {
+        const el = document.getElementById(sectionIds[i]);
+        if (el && el.offsetTop <= scrollPosition) {
+          setActiveSection(sectionIds[i]);
+          break;
+        }
+      }
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    handleScroll();
+
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
     };
   }, []);
 
@@ -319,10 +351,11 @@ export default function DocsPage() {
               </div>
             </div>
 
-            <div className="space-y-3 pt-2">
-              <div className="text-xs font-bold text-primary">Request Payload (JSON)</div>
-              <pre className="border border-theme bg-surface rounded-xl p-4 font-mono text-xs text-primary overflow-x-auto leading-relaxed">
-{`{
+            <div className="space-y-2 pt-2">
+              <CodeSnippetBlock
+                title="Request Payload"
+                language="json"
+                code={`{
   "template_id": "tpl_inv_88294a",
   "variables": {
     "client_name": "Acme Technologies",
@@ -338,7 +371,7 @@ export default function DocsPage() {
     "print_background": true
   }
 }`}
-              </pre>
+              />
             </div>
           </section>
 
@@ -349,10 +382,10 @@ export default function DocsPage() {
             </h2>
 
             <div className="space-y-4">
-              <div>
-                <div className="text-xs font-bold text-primary mb-2">cURL</div>
-                <pre className="border border-theme bg-surface rounded-xl p-4 font-mono text-xs text-primary overflow-x-auto leading-relaxed">
-{`curl -X POST https://api.docengine.dev/api/v1/generate \\
+              <CodeSnippetBlock
+                title="cURL Command"
+                language="bash"
+                code={`curl -X POST https://api.docengine.dev/api/v1/generate \\
   -H "Authorization: Bearer doc_sec_live_9921..." \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -360,13 +393,12 @@ export default function DocsPage() {
     "variables": { "client_name": "Acme Corp" }
   }' \\
   --output document.pdf`}
-                </pre>
-              </div>
+              />
 
-              <div>
-                <div className="text-xs font-bold text-primary mb-2">Node.js / TypeScript</div>
-                <pre className="border border-theme bg-surface rounded-xl p-4 font-mono text-xs text-primary overflow-x-auto leading-relaxed">
-{`import fs from 'node:fs';
+              <CodeSnippetBlock
+                title="Node.js / TypeScript"
+                language="typescript"
+                code={`import fs from 'node:fs';
 
 const response = await fetch('https://api.docengine.dev/api/v1/generate', {
   method: 'POST',
@@ -385,8 +417,7 @@ const response = await fetch('https://api.docengine.dev/api/v1/generate', {
 
 const pdfBuffer = await response.arrayBuffer();
 fs.writeFileSync('output.pdf', Buffer.from(pdfBuffer));`}
-                </pre>
-              </div>
+              />
             </div>
           </section>
         </main>
@@ -402,9 +433,15 @@ fs.writeFileSync('output.pdf', Buffer.from(pdfBuffer));`}
           <Link href="/privacy" className="hover:text-primary transition-colors">
             Privacy
           </Link>
-          <Link href="/signin" className="hover:text-primary transition-colors">
-            Sign in
-          </Link>
+          {user ? (
+            <Link href="/console" className="hover:text-primary transition-colors">
+              Console
+            </Link>
+          ) : (
+            <Link href="/signin" className="hover:text-primary transition-colors">
+              Sign in
+            </Link>
+          )}
         </div>
       </footer>
     </div>

@@ -2,8 +2,10 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { createClient } from "../../utils/supabase/client";
+import CustomDropdownSelect from "../../components/CustomDropdownSelect";
 import {
   TemplateModel,
   TemplateSection,
@@ -25,6 +27,16 @@ export default function TemplateEditorStudio({
   initialTemplate,
   userId,
 }: TemplateEditorStudioProps) {
+  const router = useRouter();
+
+  const handleBack = () => {
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      router.back();
+    } else {
+      router.push("/console");
+    }
+  };
+
   const [template, setTemplate] = useState<TemplateModel & { id: string }>(initialTemplate);
   const [sampleData, setSampleData] = useState<Record<string, any>>(
     initialTemplate.sampleData && Object.keys(initialTemplate.sampleData).length > 0
@@ -230,16 +242,27 @@ export default function TemplateEditorStudio({
   const selectedSection = template.sections.find((s) => s.id === selectedSectionId);
 
   return (
-    <div className="min-h-screen bg-page flex flex-col font-sans select-none">
+    <div className="h-screen max-h-screen overflow-hidden bg-page flex flex-col font-sans select-none">
       {/* top studio toolbar */}
-      <header className="h-14 border-b border-theme bg-surface px-5 flex items-center justify-between sticky top-0 z-30">
-        <div className="flex items-center gap-4">
-          <Link
-            href="/console"
-            className="text-xs font-semibold text-muted hover:text-primary transition-colors flex items-center gap-1.5"
+      <header className="h-14 shrink-0 border-b border-theme bg-surface px-5 flex items-center justify-between z-30">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={handleBack}
+            className="px-2.5 py-1.5 border border-theme bg-surface-subtle hover:bg-surface hover:border-terracotta/50 text-primary rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs shrink-0"
+            title="Go back"
           >
-            ← Console
-          </Link>
+            <svg
+              className="w-3.5 h-3.5 text-muted transition-colors"
+              fill="none"
+              viewBox="0 0 24 24"
+              strokeWidth="2.5"
+              stroke="currentColor"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+            </svg>
+            <span>Back</span>
+          </button>
           <div className="h-4 w-[1px] bg-theme" />
           <input
             type="text"
@@ -247,14 +270,15 @@ export default function TemplateEditorStudio({
             onChange={(e) => setTemplate((prev) => ({ ...prev, name: e.target.value }))}
             className="h-8 px-2 text-xs font-bold text-primary bg-surface-subtle border border-theme rounded-md focus:outline-none focus:border-terracotta transition-colors"
           />
-          <select
+          <CustomDropdownSelect
             value={template.pageSize}
-            onChange={(e) => setTemplate((prev) => ({ ...prev, pageSize: e.target.value as any }))}
-            className="h-8 px-2 text-xs font-semibold text-primary bg-surface-subtle border border-theme rounded-md focus:outline-none focus:border-terracotta"
-          >
-            <option value="A4">A4 Print</option>
-            <option value="Letter">US Letter</option>
-          </select>
+            onChange={(val) => setTemplate((prev) => ({ ...prev, pageSize: val as any }))}
+            options={[
+              { value: "A4", label: "A4 Print" },
+              { value: "Letter", label: "US Letter" },
+            ]}
+            className="w-28"
+          />
         </div>
 
         <div className="flex items-center gap-2.5">
@@ -282,16 +306,16 @@ export default function TemplateEditorStudio({
       </header>
 
       {/* 3-panel workspace */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex overflow-hidden min-h-0">
         {/* left panel: block hierarchy and section inserter */}
-        <aside className="w-64 border-r border-theme bg-surface flex flex-col shrink-0">
-          <div className="p-3.5 border-b border-theme flex items-center justify-between">
+        <aside className="w-64 border-r border-theme bg-surface flex flex-col shrink-0 h-full overflow-hidden">
+          <div className="p-3.5 border-b border-theme flex items-center justify-between shrink-0">
             <span className="text-xs font-bold uppercase tracking-wider text-muted">
               Document Blocks ({template.sections.length})
             </span>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-3 space-y-2">
+          <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0">
             {template.sections.map((section, idx) => {
               const isSelected = section.id === selectedSectionId;
               return (
@@ -389,7 +413,7 @@ export default function TemplateEditorStudio({
         </aside>
 
         {/* center panel: interactive a4 document canvas */}
-        <main className="flex-1 overflow-y-auto p-6 lg:p-10 flex justify-center bg-page">
+        <main className="flex-1 overflow-y-auto p-6 lg:p-10 flex justify-center items-start bg-page min-h-0">
           <div
             className="w-full max-w-[720px] bg-white text-[#2A3B5F] rounded-lg border border-[#DCDCDA] p-8 shadow-md min-h-[960px] flex flex-col justify-between"
             style={{ fontFamily: "sans-serif" }}
@@ -565,8 +589,8 @@ export default function TemplateEditorStudio({
         </main>
 
         {/* right panel: section properties inspector & sample data editor */}
-        <aside className="w-80 border-l border-theme bg-surface flex flex-col shrink-0">
-          <div className="h-10 border-b border-theme flex">
+        <aside className="w-80 border-l border-theme bg-surface flex flex-col shrink-0 h-full overflow-hidden">
+          <div className="h-10 border-b border-theme flex shrink-0">
             <button
               onClick={() => setActiveTab("properties")}
               className={`flex-1 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
@@ -589,7 +613,7 @@ export default function TemplateEditorStudio({
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4">
+          <div className={`flex-1 min-h-0 ${activeTab === "data" ? "flex flex-col p-4 overflow-hidden" : "p-4 overflow-y-auto"}`}>
             {activeTab === "properties" ? (
               selectedSection ? (
                 <div className="space-y-4">
@@ -819,19 +843,44 @@ export default function TemplateEditorStudio({
                 </div>
               )
             ) : (
-              <div className="space-y-2">
-                <div className="text-[11px] text-muted">
-                  Edit sample data in JSON format to preview real variable values on the document:
+              <div className="h-full flex flex-col gap-2 min-h-0">
+                <div className="flex items-center justify-between shrink-0">
+                  <span className="text-[11px] text-muted">
+                    Test Variables (JSON):
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      try {
+                        const parsed = JSON.parse(sampleDataRaw);
+                        setSampleDataRaw(JSON.stringify(parsed, null, 2));
+                        setJsonError(null);
+                      } catch (e: any) {
+                        setJsonError("Cannot format invalid JSON");
+                      }
+                    }}
+                    className="text-[10px] text-muted hover:text-primary font-medium px-2 py-0.5 rounded border border-theme bg-surface-subtle transition-colors cursor-pointer"
+                  >
+                    Format JSON
+                  </button>
                 </div>
+
                 <textarea
-                  rows={20}
                   value={sampleDataRaw}
                   onChange={(e) => handleJsonChange(e.target.value)}
-                  className={`w-full p-2.5 font-mono text-xs bg-surface-subtle border rounded-md text-primary focus:outline-none ${
+                  spellCheck={false}
+                  className={`flex-1 w-full p-3 font-mono text-xs leading-relaxed bg-surface-subtle border rounded-lg text-primary focus:outline-none resize-none transition-colors ${
                     jsonError ? "border-red-500" : "border-theme focus:border-terracotta"
                   }`}
                 />
-                {jsonError && <p className="text-[11px] text-red-500">{jsonError}</p>}
+
+                {jsonError ? (
+                  <p className="text-[11px] text-red-500 font-medium shrink-0">{jsonError}</p>
+                ) : (
+                  <p className="text-[10px] text-muted shrink-0">
+                    Values update live on the canvas and persist when saving.
+                  </p>
+                )}
               </div>
             )}
           </div>

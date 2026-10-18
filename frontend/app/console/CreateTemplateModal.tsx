@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../utils/supabase/client";
 import { DEFAULT_INVOICE_TEMPLATE, TemplateModel } from "../utils/templateTypes";
@@ -22,6 +22,18 @@ export default function CreateTemplateModal({
   const [pageSize, setPageSize] = useState<"A4" | "Letter">("A4");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // dismiss on escape key
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !loading) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, loading, onClose]);
 
   if (!isOpen) return null;
 
@@ -98,14 +110,14 @@ export default function CreateTemplateModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <div className="w-full max-w-md border border-theme bg-surface rounded-lg p-5 shadow-2xl">
-        <div className="flex items-center justify-between mb-4">
+      <div className="w-full max-w-lg border border-theme bg-surface rounded-lg p-6 shadow-2xl">
+        <div className="flex items-center justify-between mb-5">
           <h2 className="text-base font-bold text-primary tracking-tight">
             Create Document Template
           </h2>
           <button
             onClick={onClose}
-            className="text-muted hover:text-primary text-xs font-semibold px-2 py-1 cursor-pointer"
+            className="text-muted hover:text-primary text-xs font-semibold px-2 py-1 cursor-pointer transition-colors"
           >
             ✕
           </button>
@@ -130,18 +142,18 @@ export default function CreateTemplateModal({
             <label className="block text-xs font-semibold text-primary mb-1.5">
               Starting Preset
             </label>
-            <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="grid grid-cols-2 gap-3 text-xs">
               <button
                 type="button"
                 onClick={() => setPreset("invoice")}
-                className={`p-3 text-left border rounded-md transition-colors cursor-pointer ${
+                className={`p-3.5 flex flex-col justify-start items-start text-left h-full border rounded-lg transition-colors cursor-pointer ${
                   preset === "invoice"
                     ? "border-terracotta bg-surface-subtle"
                     : "border-theme bg-surface hover:border-terracotta/50"
                 }`}
               >
                 <div className="font-semibold text-primary">Invoice with QR</div>
-                <div className="text-[11px] text-muted mt-1 leading-normal">
+                <div className="text-[11px] text-muted mt-1.5 leading-normal">
                   Pre-configured line items table, metadata grid, and verification QR code.
                 </div>
               </button>
@@ -149,14 +161,14 @@ export default function CreateTemplateModal({
               <button
                 type="button"
                 onClick={() => setPreset("blank")}
-                className={`p-3 text-left border rounded-lg transition-colors cursor-pointer ${
+                className={`p-3.5 flex flex-col justify-start items-start text-left h-full border rounded-lg transition-colors cursor-pointer ${
                   preset === "blank"
                     ? "border-terracotta bg-surface-subtle"
                     : "border-theme bg-surface hover:border-terracotta/50"
                 }`}
               >
                 <div className="font-semibold text-primary">Blank Canvas</div>
-                <div className="text-[11px] text-muted mt-1 leading-normal">
+                <div className="text-[11px] text-muted mt-1.5 leading-normal">
                   Start with a simple minimal header section and build custom blocks.
                 </div>
               </button>

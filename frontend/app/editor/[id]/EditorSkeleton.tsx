@@ -1,6 +1,6 @@
 export default function EditorSkeleton() {
   return (
-    <div className="min-h-screen bg-page flex flex-col font-sans select-none animate-pulse">
+    <div className="h-screen max-h-screen overflow-hidden bg-page flex flex-col font-sans select-none animate-pulse">
       <header className="h-14 border-b border-theme bg-surface px-5 flex items-center justify-between" />
       <div className="flex-1 flex overflow-hidden">
         <aside className="w-64 border-r border-theme bg-surface shrink-0 p-4 space-y-3">

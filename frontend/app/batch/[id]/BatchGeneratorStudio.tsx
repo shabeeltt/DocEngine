@@ -2,8 +2,10 @@
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { TemplateModel } from "../../utils/templateTypes";
 import { extractTemplateVariables } from "../../utils/templateCompiler";
+import CodeSnippetBlock from "../../components/CodeSnippetBlock";
 
 interface BatchGeneratorStudioProps {
   template: TemplateModel & { id: string };
@@ -43,6 +45,16 @@ function parseCsv(text: string): Record<string, string>[] {
 }
 
 export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioProps) {
+  const router = useRouter();
+
+  const handleBack = () => {
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      router.back();
+    } else {
+      router.push("/console");
+    }
+  };
+
   const variables = useMemo(() => {
     return extractTemplateVariables(template.sections);
   }, [template.sections]);
@@ -245,13 +257,24 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
       {/* top navbar */}
       <header className="h-14 border-b border-theme bg-surface px-6 flex items-center justify-between sticky top-0 z-20">
         <div className="flex items-center gap-3">
-          <Link
-            href="/console"
-            className="text-xs font-medium text-muted hover:text-primary transition-colors"
+          <button
+            type="button"
+            onClick={handleBack}
+            className="px-2.5 py-1.5 border border-theme bg-surface-subtle hover:bg-surface hover:border-terracotta/50 text-primary rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs shrink-0"
+            title="Go back"
           >
-            Console
-          </Link>
-          <span className="text-muted text-xs">/</span>
+            <svg
+              className="w-3.5 h-3.5 text-muted transition-colors"
+              fill="none"
+              viewBox="0 0 24 24"
+              strokeWidth="2.5"
+              stroke="currentColor"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+            </svg>
+            <span>Back</span>
+          </button>
+          <div className="h-4 w-[1px] bg-theme" />
           <h1 className="font-bold text-sm tracking-tight text-primary flex items-center gap-2">
             <span>{template.name}</span>
             <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-subtle border border-theme text-muted">
@@ -296,14 +319,15 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
             </div>
 
             <div className="mt-4">
-              <pre className="text-[11px] font-mono bg-canvas p-4 rounded-lg border border-theme overflow-x-auto text-primary leading-relaxed">
-{`curl -X POST https://docengine.dev/api/generate-pdf \\
+              <CodeSnippetBlock
+                language="bash"
+                code={`curl -X POST https://docengine.dev/api/generate-pdf \\
   -H "Content-Type: application/json" \\
   -d '{
     "template": { "id": "${template.id}" },
     "data": ${JSON.stringify(records[0]?.data || template.sampleData || {}, null, 2)}
   }' --output document.pdf`}
-              </pre>
+              />
             </div>
           </div>
         )}
