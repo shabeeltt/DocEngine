@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Loader2 } from "lucide-react";
 
 interface ConfirmationDialogProps {
   isOpen: boolean;
@@ -100,13 +100,14 @@ export default function ConfirmationDialog({
                 type="button"
                 onClick={handleNextOrConfirm}
                 disabled={isLoading}
-                className={`px-4 py-2 font-semibold text-xs rounded-lg transition-colors cursor-pointer disabled:opacity-50 shadow-xs ${
+                className={`px-4 py-2 font-semibold text-xs rounded-lg transition-colors cursor-pointer disabled:opacity-50 shadow-xs flex items-center gap-1.5 ${
                   variant === "danger"
                     ? "bg-red-600 hover:bg-red-700 text-white"
                     : "bg-nav-btn text-white"
                 }`}
               >
-                {isDoubleConfirm ? "Continue" : confirmLabel}
+                {isLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{isLoading ? "Processing..." : isDoubleConfirm ? "Continue" : confirmLabel}</span>
               </button>
             </div>
           </div>
@@ -158,7 +159,8 @@ export default function ConfirmationDialog({
                 disabled={!isInputValid || isLoading}
                 className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-semibold text-xs rounded-lg transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-xs flex items-center gap-1.5"
               >
-                {isLoading ? "Deleting..." : confirmLabel}
+                {isLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{isLoading ? "Deleting..." : confirmLabel}</span>
               </button>
             </div>
           </div>

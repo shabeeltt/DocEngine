@@ -34,7 +34,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning className={`scroll-smooth ${geistSans.variable} ${geistMono.variable}`}>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      data-scroll-behavior="smooth"
+      className={`scroll-smooth ${geistSans.variable} ${geistMono.variable}`}
+    >
       <head>
         {/* script to prevent flash of wrong theme and reset scroll on refresh */}
         <script

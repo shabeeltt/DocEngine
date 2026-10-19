@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Copy, Check } from "lucide-react";
 import { createClient } from "../utils/supabase/client";
 import ConfirmationDialog from "../components/ConfirmationDialog";
 
@@ -31,6 +32,18 @@ export default function TemplateList({
   const router = useRouter();
   const [templateToDelete, setTemplateToDelete] = useState<{ id: string; name: string } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const handleCopyId = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch (err) {
+      console.error("Failed to copy template ID:", err);
+    }
+  };
 
   const handleConfirmDelete = async () => {
     if (!templateToDelete) return;
@@ -95,6 +108,25 @@ export default function TemplateList({
                 <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded bg-surface-subtle border border-theme text-muted shrink-0">
                   {template.page_size}
                 </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 mt-1.5">
+                <button
+                  type="button"
+                  onClick={(e) => handleCopyId(template.id, e)}
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-surface-subtle hover:bg-surface border border-theme text-[10px] font-mono text-muted hover:text-primary transition-all cursor-pointer"
+                  title="Click to copy full Template ID for API calls"
+                >
+                  <span>ID: {template.id.slice(0, 8)}...</span>
+                  {copiedId === template.id ? (
+                    <Check className="w-3 h-3 text-green-500" />
+                  ) : (
+                    <Copy className="w-3 h-3 text-muted hover:text-primary" />
+                  )}
+                  {copiedId === template.id && (
+                    <span className="text-green-500 font-semibold text-[9px]">Copied!</span>
+                  )}
+                </button>
               </div>
 
               {template.description && (

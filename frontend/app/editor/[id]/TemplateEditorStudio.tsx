@@ -67,6 +67,14 @@ export default function TemplateEditorStudio({
   const [sampleDataRaw, setSampleDataRaw] = useState(JSON.stringify(sampleData, null, 2));
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [qrPreviews, setQrPreviews] = useState<Record<string, string>>({});
+  const [copiedId, setCopiedId] = useState(false);
+
+  // copy template id to clipboard
+  const handleCopyTemplateId = () => {
+    navigator.clipboard.writeText(template.id);
+    setCopiedId(true);
+    setTimeout(() => setCopiedId(false), 2000);
+  };
 
   // generate qr code previews for canvas
   useEffect(() => {
@@ -279,6 +287,27 @@ export default function TemplateEditorStudio({
             ]}
             className="w-28"
           />
+          <button
+            type="button"
+            onClick={handleCopyTemplateId}
+            className="h-8 px-2.5 rounded-lg border border-theme bg-surface-subtle hover:bg-surface text-[11px] font-mono text-muted hover:text-primary transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs shrink-0"
+            title="Click to copy full Template ID for API calls"
+          >
+            <svg
+              className="w-3.5 h-3.5 text-muted shrink-0"
+              fill="none"
+              viewBox="0 0 24 24"
+              strokeWidth="2"
+              stroke="currentColor"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5a3.375 3.375 0 00-3.375-3.375H9.75"
+              />
+            </svg>
+            <span>{copiedId ? "Copied ID!" : `ID: ${template.id.slice(0, 8)}...`}</span>
+          </button>
         </div>
 
         <div className="flex items-center gap-2.5">
