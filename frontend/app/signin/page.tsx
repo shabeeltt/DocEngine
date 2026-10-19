@@ -1,21 +1,35 @@
 "use client";
 
-import { useState } from "react";
+import { useState, Suspense } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Logo from "../components/Logo";
 import ThemeToggle from "../components/ThemeToggle";
 import { validateEmail } from "../utils/validation";
 import { createClient } from "../utils/supabase/client";
 
-// sign in page supporting email credentials and oauth via supabase
-export default function SignInPage() {
+function SignInContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const rawRedirect = searchParams.get("redirectedFrom");
+  const errorParam = searchParams.get("error");
+
+  // validate target redirect ensuring it starts with single / and not //
+  const targetRedirect =
+    rawRedirect && rawRedirect.startsWith("/") && !rawRedirect.startsWith("//")
+      ? rawRedirect
+      : "/console";
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(
+    errorParam === "auth_failed"
+      ? "Authentication failed. The verification link may have expired or is invalid. Please sign in with your credentials."
+      : null
+  );
 
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [touched, setTouched] = useState<{ email?: boolean; password?: boolean }>({});
@@ -36,7 +50,7 @@ export default function SignInPage() {
       const { error } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
+          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(targetRedirect)}`,
         },
       });
       if (error) {
@@ -78,7 +92,7 @@ export default function SignInPage() {
         return;
       }
 
-      router.push("/console");
+      router.push(targetRedirect);
       router.refresh();
     } catch (err: any) {
       setMessage(err.message || "An unexpected error occurred during sign in.");
@@ -163,7 +177,7 @@ export default function SignInPage() {
                   }}
                   onBlur={() => handleBlur("password")}
                   placeholder="••••••••••••"
-                  className={`w-full h-10 pl-3 pr-10 text-xs bg-surface border rounded-lg text-primary placeholder:text-muted focus:outline-none transition-colors ${
+                  className={`w-full h-10 px-3 text-xs bg-surface border rounded-lg text-primary placeholder:text-muted focus:outline-none transition-colors ${
                     touched.password && errors.password
                       ? "border-red-500 focus:border-red-500"
                       : "border-theme focus:border-terracotta"
@@ -172,7 +186,7 @@ export default function SignInPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-primary transition-colors p-1 cursor-pointer"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-primary transition-colors cursor-pointer"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? (
@@ -280,5 +294,14 @@ export default function SignInPage() {
         </div>
       </footer>
     </div>
+  );
+}
+
+// wrapped in suspense for next.js app router client navigation and searchparams support
+export default function SignInPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-page" />}>
+      <SignInContent />
+    </Suspense>
   );
 }

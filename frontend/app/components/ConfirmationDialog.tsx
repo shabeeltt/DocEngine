@@ -13,6 +13,7 @@ interface ConfirmationDialogProps {
   isLoading?: boolean;
   requireVerificationText?: string; // e.g. "DELETE"
   verificationPrompt?: string;
+  errorMessage?: string | null;
   onConfirm: () => void;
   onClose: () => void;
 }
@@ -28,6 +29,7 @@ export default function ConfirmationDialog({
   isLoading = false,
   requireVerificationText,
   verificationPrompt,
+  errorMessage,
   onConfirm,
   onClose,
 }: ConfirmationDialogProps) {
@@ -87,6 +89,12 @@ export default function ConfirmationDialog({
               {description}
             </p>
 
+            {errorMessage && (
+              <div className="mt-3 p-2.5 rounded-lg border border-red-500/30 bg-red-500/10 text-xs text-red-500 font-medium">
+                {errorMessage}
+              </div>
+            )}
+
             <div className="flex justify-end items-center gap-2.5 mt-6 pt-4 border-t border-theme">
               <button
                 type="button"
@@ -143,6 +151,12 @@ export default function ConfirmationDialog({
                 className="w-full h-10 px-3 text-xs font-mono bg-surface-subtle border border-theme rounded-lg text-primary placeholder:text-muted focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500/30 transition-all"
               />
             </div>
+
+            {errorMessage && (
+              <div className="mt-3 p-2.5 rounded-lg border border-red-500/30 bg-red-500/10 text-xs text-red-500 font-medium">
+                {errorMessage}
+              </div>
+            )}
 
             <div className="flex justify-end items-center gap-2.5 mt-6 pt-4 border-t border-theme">
               <button

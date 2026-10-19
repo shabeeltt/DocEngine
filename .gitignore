@@ -8,6 +8,8 @@ frontend/.next/
 frontend/out/
 
 # Worker Outputs / Test PDFs
+worker/dist/
+**/dist/
 worker/*.pdf
 *.pdf
 

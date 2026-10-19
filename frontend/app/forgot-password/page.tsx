@@ -6,6 +6,8 @@ import Logo from "../components/Logo";
 import ThemeToggle from "../components/ThemeToggle";
 import { validateEmail } from "../utils/validation";
 
+import { createClient } from "../utils/supabase/client";
+
 // forgot password reset request page
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -30,12 +32,27 @@ export default function ForgotPasswordPage() {
     }
 
     setLoading(true);
+    setError(null);
 
-    // placeholder supabase reset password trigger
-    setTimeout(() => {
+    try {
+      const supabase = createClient();
+      const redirectUrl = `${window.location.origin}/auth/callback?next=/update-password`;
+      const { error: resetErr } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: redirectUrl,
+      });
+
+      if (resetErr) {
+        setError(resetErr.message);
+        setLoading(false);
+        return;
+      }
+
       setLoading(false);
       setSubmitted(true);
-    }, 600);
+    } catch (err: any) {
+      setError(err.message || "Failed to dispatch password recovery email.");
+      setLoading(false);
+    }
   };
 
   return (

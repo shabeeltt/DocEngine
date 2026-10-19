@@ -33,6 +33,7 @@ export default function TemplateList({
   const [templateToDelete, setTemplateToDelete] = useState<{ id: string; name: string } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const handleCopyId = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -48,14 +49,24 @@ export default function TemplateList({
   const handleConfirmDelete = async () => {
     if (!templateToDelete) return;
     setDeletingId(templateToDelete.id);
+    setDeleteError(null);
 
     try {
       const supabase = createClient();
-      await supabase.from("templates").delete().eq("id", templateToDelete.id);
-      router.refresh();
+      const { error } = await supabase
+        .from("templates")
+        .delete()
+        .eq("id", templateToDelete.id);
+
+      if (error) {
+        throw error;
+      }
+
       setTemplateToDelete(null);
-    } catch (err) {
+      router.refresh();
+    } catch (err: any) {
       console.error("Failed to delete template:", err);
+      setDeleteError(err.message || "Failed to delete template. Please try again.");
     } finally {
       setDeletingId(null);
     }
@@ -190,9 +201,13 @@ export default function TemplateList({
         variant="danger"
         requireVerificationText="DELETE"
         verificationPrompt={`This action is non-reversible. The template "${templateToDelete?.name}" and all its blocks will be deleted permanently.`}
+        errorMessage={deleteError}
         isLoading={deletingId !== null}
         onConfirm={handleConfirmDelete}
-        onClose={() => setTemplateToDelete(null)}
+        onClose={() => {
+          setTemplateToDelete(null);
+          setDeleteError(null);
+        }}
       />
     </div>
   );

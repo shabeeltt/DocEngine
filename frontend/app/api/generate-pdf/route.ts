@@ -9,31 +9,60 @@ export async function POST(req: NextRequest) {
   try {
     const authHeader = req.headers.get("authorization");
     let authenticatedUserId: string | null = null;
+    const supabase = await createClient();
 
-    // verify bearer api key if provided
+    // 1. verify bearer api key if provided
     if (authHeader && authHeader.toLowerCase().startsWith("bearer ")) {
       const rawKey = authHeader.replace(/^bearer\s+/i, "").trim();
-      if (rawKey.startsWith("doc_live_")) {
-        const keyHash = await hashApiKey(rawKey);
-        const supabase = await createClient();
-        const { data: keyRecord } = await supabase
-          .from("api_keys")
-          .select("id, user_id")
-          .eq("key_hash", keyHash)
-          .single();
-
-        if (!keyRecord) {
-          return NextResponse.json({ error: "Invalid API secret key" }, { status: 401 });
-        }
-
-        authenticatedUserId = keyRecord.user_id;
-        // update last used timestamp asynchronously
-        supabase
-          .from("api_keys")
-          .update({ last_used_at: new Date().toISOString() })
-          .eq("id", keyRecord.id)
-          .then(() => {});
+      if (!rawKey.startsWith("doc_live_")) {
+        return NextResponse.json(
+          { error: "Invalid API key format. Expected doc_live_..." },
+          { status: 401 }
+        );
       }
+
+      const keyHash = await hashApiKey(rawKey);
+      const { data: keyRecord } = await supabase
+        .from("api_keys")
+        .select("id, user_id")
+        .eq("key_hash", keyHash)
+        .single();
+
+      if (!keyRecord) {
+        return NextResponse.json({ error: "Invalid API secret key" }, { status: 401 });
+      }
+
+      authenticatedUserId = keyRecord.user_id;
+
+      // update last used timestamp asynchronously
+      supabase
+        .from("api_keys")
+        .update({ last_used_at: new Date().toISOString() })
+        .eq("id", keyRecord.id)
+        .then(() => {});
+    }
+
+    // 2. if no api key was used, verify active user session cookie
+    if (!authenticatedUserId) {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (user) {
+        authenticatedUserId = user.id;
+      }
+    }
+
+    // 3. reject unauthenticated requests immediately
+    if (!authenticatedUserId) {
+      return NextResponse.json(
+        {
+          error: "Unauthorized",
+          details:
+            "Authentication required. Provide an API key via 'Authorization: Bearer doc_live_...' or sign in with an active session.",
+        },
+        { status: 401 }
+      );
     }
 
     const body = await req.json();
@@ -46,9 +75,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "template is required" }, { status: 400 });
     }
 
-    // if template only contains id, resolve from database
+    // if template only contains id, resolve schema from database
     if (template.id && (!template.sections || !Array.isArray(template.sections))) {
-      const supabase = await createClient();
       const { data: tplRecord, error: tplErr } = await supabase
         .from("templates")
         .select("*")
@@ -57,6 +85,14 @@ export async function POST(req: NextRequest) {
 
       if (tplErr || !tplRecord) {
         return NextResponse.json({ error: "Template not found" }, { status: 404 });
+      }
+
+      // verify that caller owns this template
+      if (tplRecord.user_id && tplRecord.user_id !== authenticatedUserId) {
+        return NextResponse.json(
+          { error: "Forbidden: You do not have permission to access this template" },
+          { status: 403 }
+        );
       }
 
       template = {
@@ -73,12 +109,17 @@ export async function POST(req: NextRequest) {
     // compile structured sections to print-ready html with qr code
     const htmlContent = await compileTemplateToHtml(template, data || {});
 
-    const workerUrl = process.env.NEXT_PUBLIC_WORKER_URL || "http://localhost:4000";
+    // worker communication (server-only worker url and secret token)
+    const workerUrl = process.env.WORKER_URL || process.env.NEXT_PUBLIC_WORKER_URL || "http://localhost:4000";
+    const workerSecret = process.env.WORKER_SECRET_TOKEN;
 
     try {
       const workerResponse = await fetch(`${workerUrl}/generate-pdf`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(workerSecret ? { "x-worker-secret": workerSecret } : {}),
+        },
         body: JSON.stringify({ htmlContent }),
       });
 
@@ -100,17 +141,19 @@ export async function POST(req: NextRequest) {
         },
       });
     } catch (workerErr: any) {
+      console.error("worker connection error:", workerErr);
       return NextResponse.json(
         {
-          error: "Could not connect to PDF Worker service.",
-          details: `Make sure the worker is running on ${workerUrl} (run 'npm run dev' inside the worker directory).`,
+          error: "PDF rendering service temporarily unavailable.",
+          details: "Could not establish connection to the rendering engine. Please try again shortly.",
         },
         { status: 503 }
       );
     }
   } catch (err: any) {
+    console.error("template compilation error:", err);
     return NextResponse.json(
-      { error: "Internal compilation error", details: err.message },
+      { error: "Internal compilation error", details: "Failed to compile document template." },
       { status: 500 }
     );
   }

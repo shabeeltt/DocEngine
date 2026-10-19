@@ -29,17 +29,24 @@ export default function ApiKeyList({
     isRegenerated: boolean;
   } | null>(null);
 
+  const [revokeError, setRevokeError] = useState<string | null>(null);
+
   // handle key revocation
   const handleConfirmRevoke = async () => {
     if (!keyToRevoke) return;
     setIsRevoking(true);
+    setRevokeError(null);
     try {
       const supabase = createClient();
-      await supabase.from("api_keys").delete().eq("id", keyToRevoke.id);
-      router.refresh();
+      const { error } = await supabase.from("api_keys").delete().eq("id", keyToRevoke.id);
+      if (error) {
+        throw error;
+      }
       setKeyToRevoke(null);
-    } catch (err) {
+      router.refresh();
+    } catch (err: any) {
       console.error("Failed to revoke API key:", err);
+      setRevokeError(err.message || "Failed to revoke API key. Please try again.");
     } finally {
       setIsRevoking(false);
     }
@@ -195,10 +202,12 @@ export default function ApiKeyList({
         cancelLabel="Cancel"
         variant="danger"
         isLoading={isRevoking}
+        errorMessage={revokeError}
         onConfirm={handleConfirmRevoke}
         onClose={() => {
           if (!isRevoking) {
             setKeyToRevoke(null);
+            setRevokeError(null);
           }
         }}
       />
