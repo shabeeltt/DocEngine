@@ -34,10 +34,11 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  // protect console and editor routes from unauthenticated access
+  // protect console, editor, and batch routes from unauthenticated access
   const isProtectedRoute =
     request.nextUrl.pathname.startsWith("/console") ||
-    request.nextUrl.pathname.startsWith("/editor");
+    request.nextUrl.pathname.startsWith("/editor") ||
+    request.nextUrl.pathname.startsWith("/batch");
 
   if (isProtectedRoute && !user) {
     const url = request.nextUrl.clone();

@@ -3,16 +3,21 @@ import { compileTemplateToHtml } from "../../utils/templateCompiler";
 import { TemplateModel } from "../../utils/templateTypes";
 import { hashApiKey } from "../../utils/apiKeyHelpers";
 import { createClient } from "../../utils/supabase/server";
+import { validateApiKeyRecord, getTemplateForUser, recordGenerationLog } from "../../utils/supabase/admin";
 
 // endpoint to compile template and request pdf rendering from worker
 export async function POST(req: NextRequest) {
+  const startTime = Date.now();
+  let authenticatedUserId: string | null = null;
+  let templateIdForLog: string | null = null;
+  let logSource: "api" | "excel_batch" | "preview" = "preview";
+
   try {
     const authHeader = req.headers.get("authorization");
-    let authenticatedUserId: string | null = null;
-    const supabase = await createClient();
 
     // 1. verify bearer api key if provided
     if (authHeader && authHeader.toLowerCase().startsWith("bearer ")) {
+      logSource = "api";
       const rawKey = authHeader.replace(/^bearer\s+/i, "").trim();
       if (!rawKey.startsWith("doc_live_")) {
         return NextResponse.json(
@@ -22,28 +27,18 @@ export async function POST(req: NextRequest) {
       }
 
       const keyHash = await hashApiKey(rawKey);
-      const { data: keyRecord } = await supabase
-        .from("api_keys")
-        .select("id, user_id")
-        .eq("key_hash", keyHash)
-        .single();
+      const keyRecord = await validateApiKeyRecord(keyHash);
 
       if (!keyRecord) {
         return NextResponse.json({ error: "Invalid API secret key" }, { status: 401 });
       }
 
       authenticatedUserId = keyRecord.user_id;
-
-      // update last used timestamp asynchronously
-      supabase
-        .from("api_keys")
-        .update({ last_used_at: new Date().toISOString() })
-        .eq("id", keyRecord.id)
-        .then(() => {});
     }
 
     // 2. if no api key was used, verify active user session cookie
     if (!authenticatedUserId) {
+      const supabase = await createClient();
       const {
         data: { user },
       } = await supabase.auth.getUser();
@@ -66,10 +61,15 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    let { template, data } = body as {
+    let { template, data, source } = body as {
       template: any;
       data: Record<string, any>;
+      source?: "api" | "excel_batch" | "preview";
     };
+
+    if (source && (source === "excel_batch" || source === "preview")) {
+      logSource = source;
+    }
 
     if (!template) {
       return NextResponse.json({ error: "template is required" }, { status: 400 });
@@ -77,11 +77,11 @@ export async function POST(req: NextRequest) {
 
     // if template only contains id, resolve schema from database
     if (template.id && (!template.sections || !Array.isArray(template.sections))) {
-      const { data: tplRecord, error: tplErr } = await supabase
-        .from("templates")
-        .select("*")
-        .eq("id", template.id)
-        .single();
+      templateIdForLog = template.id;
+      const { data: tplRecord, error: tplErr } = await getTemplateForUser(
+        template.id,
+        authenticatedUserId
+      );
 
       if (tplErr || !tplRecord) {
         return NextResponse.json({ error: "Template not found" }, { status: 404 });
@@ -104,27 +104,51 @@ export async function POST(req: NextRequest) {
         sections: tplRecord.schema_json?.sections || [],
         sampleData: tplRecord.sample_data || {},
       };
+    } else if (template.id) {
+      templateIdForLog = template.id;
     }
 
     // compile structured sections to print-ready html with qr code
     const htmlContent = await compileTemplateToHtml(template, data || {});
 
     // worker communication (server-only worker url and secret token)
-    const workerUrl = process.env.WORKER_URL || process.env.NEXT_PUBLIC_WORKER_URL || "http://localhost:4000";
+    const workerUrl = process.env.WORKER_URL || "http://localhost:4000";
     const workerSecret = process.env.WORKER_SECRET_TOKEN;
+
+    if (!workerSecret) {
+      console.error("server configuration error: WORKER_SECRET_TOKEN is not defined in environment.");
+      return NextResponse.json(
+        {
+          error: "Internal server configuration error",
+          details: "Worker authentication secret is not configured in server environment.",
+        },
+        { status: 500 }
+      );
+    }
 
     try {
       const workerResponse = await fetch(`${workerUrl}/generate-pdf`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(workerSecret ? { "x-worker-secret": workerSecret } : {}),
+          "x-worker-secret": workerSecret,
         },
-        body: JSON.stringify({ htmlContent }),
+        body: JSON.stringify({
+          htmlContent,
+          pageSize: template.pageSize || "A4",
+          orientation: template.orientation || "portrait",
+        }),
       });
 
       if (!workerResponse.ok) {
         const errorText = await workerResponse.text();
+        recordGenerationLog({
+          userId: authenticatedUserId,
+          templateId: templateIdForLog,
+          source: logSource,
+          status: "failed",
+          durationMs: Date.now() - startTime,
+        });
         return NextResponse.json(
           { error: `Worker rendering failed: ${errorText}` },
           { status: 502 }
@@ -132,6 +156,15 @@ export async function POST(req: NextRequest) {
       }
 
       const pdfBuffer = await workerResponse.arrayBuffer();
+
+      // asynchronously record audit trail in generation_logs
+      recordGenerationLog({
+        userId: authenticatedUserId,
+        templateId: templateIdForLog,
+        source: logSource,
+        status: "success",
+        durationMs: Date.now() - startTime,
+      });
 
       return new NextResponse(pdfBuffer, {
         status: 200,
@@ -142,6 +175,13 @@ export async function POST(req: NextRequest) {
       });
     } catch (workerErr: any) {
       console.error("worker connection error:", workerErr);
+      recordGenerationLog({
+        userId: authenticatedUserId,
+        templateId: templateIdForLog,
+        source: logSource,
+        status: "failed",
+        durationMs: Date.now() - startTime,
+      });
       return NextResponse.json(
         {
           error: "PDF rendering service temporarily unavailable.",
@@ -152,6 +192,15 @@ export async function POST(req: NextRequest) {
     }
   } catch (err: any) {
     console.error("template compilation error:", err);
+    if (authenticatedUserId) {
+      recordGenerationLog({
+        userId: authenticatedUserId,
+        templateId: templateIdForLog,
+        source: logSource,
+        status: "failed",
+        durationMs: Date.now() - startTime,
+      });
+    }
     return NextResponse.json(
       { error: "Internal compilation error", details: "Failed to compile document template." },
       { status: 500 }

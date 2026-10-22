@@ -11,14 +11,15 @@ A headless, data-driven document and PDF generation engine.
 
 ### 1. Run the Frontend
 
-\`\`\`bash
+```bash
 cd frontend
 npm run dev
-\`\`\`
+```
 
 ### 2. Run the Worker
 
-\`\`\`bash
+```bash
 cd worker
-node index.js
-\`\`\`
+npm run build
+npm start
+```

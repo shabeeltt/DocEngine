@@ -7,10 +7,11 @@ import ThemeToggle from "../components/ThemeToggle";
 import ConfirmationDialog from "../components/ConfirmationDialog";
 
 interface ConsoleHeaderProps {
+  userName?: string;
   userEmail: string;
 }
 
-export default function ConsoleHeader({ userEmail }: ConsoleHeaderProps) {
+export default function ConsoleHeader({ userName, userEmail }: ConsoleHeaderProps) {
   const [showConfirm, setShowConfirm] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
 
@@ -49,8 +50,11 @@ export default function ConsoleHeader({ userEmail }: ConsoleHeaderProps) {
           <div className="h-4 w-[1px] bg-theme" />
 
           <div className="flex items-center gap-2">
-            <span className="text-muted font-medium text-[11px] max-w-[160px] truncate">
-              {userEmail}
+            <span
+              className="text-muted font-medium text-[11px] max-w-[160px] truncate"
+              title={userEmail}
+            >
+              {userName || userEmail}
             </span>
             <button
               type="button"

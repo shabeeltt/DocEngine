@@ -1,11 +1,28 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { TemplateModel } from "../../utils/templateTypes";
 import { extractTemplateVariables } from "../../utils/templateCompiler";
 import CodeSnippetBlock from "../../components/CodeSnippetBlock";
+import {
+  parseSpreadsheetFile,
+  parseSpreadsheetText,
+  exportSampleSpreadsheet,
+  downloadBatchZipArchive,
+  createColumnVariableMapping,
+} from "../../utils/SpreadsheetFileParser";
+import {
+  FileSpreadsheet,
+  Download,
+  Upload,
+  Archive,
+  Loader2,
+  Check,
+  AlertCircle,
+  FileText,
+} from "lucide-react";
 
 interface BatchGeneratorStudioProps {
   template: TemplateModel & { id: string };
@@ -18,30 +35,7 @@ interface BatchRecord {
   status: "pending" | "generating" | "ready" | "failed";
   error?: string;
   pdfUrl?: string;
-}
-
-// simple csv parser handling commas and line breaks
-function parseCsv(text: string): Record<string, string>[] {
-  const lines = text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
-
-  if (lines.length < 2) return [];
-
-  const headers = lines[0].split(",").map((h) => h.trim().replace(/^["']|["']$/g, ""));
-  const rows: Record<string, string>[] = [];
-
-  for (let i = 1; i < lines.length; i++) {
-    const values = lines[i].split(",").map((v) => v.trim().replace(/^["']|["']$/g, ""));
-    const row: Record<string, string> = {};
-    headers.forEach((header, idx) => {
-      row[header] = values[idx] || "";
-    });
-    rows.push(row);
-  }
-
-  return rows;
+  blob?: Blob;
 }
 
 export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioProps) {
@@ -59,82 +53,149 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
     return extractTemplateVariables(template.sections);
   }, [template.sections]);
 
-  // initial sample data generator based on detected variables
+  // initial sample data generator dynamically adapted to detected template variables
   const initialSampleRows: BatchRecord[] = useMemo(() => {
     const baseSample = template.sampleData || {};
-    return [
-      {
-        id: "rec_1",
-        data: {
-          ...baseSample,
-          invoice_no: "INV-2026-901",
-          customer_name: "Vertex Analytics Inc",
-          customer_email: "accounts@vertex.io",
-          grand_total: "$1,200.00",
-        },
+    return [1, 2, 3].map((rowNum) => {
+      const rowData: Record<string, any> = { ...baseSample };
+      variables.forEach((variable) => {
+        if (rowData[variable] !== undefined && rowData[variable] !== "") {
+          if (rowNum > 1 && typeof rowData[variable] === "string" && /\d+/.test(rowData[variable])) {
+            rowData[variable] = rowData[variable].replace(/\d+/, (m: string) =>
+              String(parseInt(m, 10) + rowNum - 1)
+            );
+          }
+        } else {
+          const norm = variable.toLowerCase();
+          if (norm.includes("date")) {
+            rowData[variable] = `2026-10-${String(20 + rowNum).padStart(2, "0")}`;
+          } else if (norm.includes("email")) {
+            rowData[variable] = `user${rowNum}@example.com`;
+          } else if (norm.includes("name")) {
+            const names = ["Vertex Analytics Inc", "Nexus Cloud Systems", "Horizon Distributed Corp"];
+            rowData[variable] = names[rowNum - 1] || `Recipient ${rowNum}`;
+          } else if (norm.includes("total") || norm.includes("amount") || norm.includes("price")) {
+            rowData[variable] = `$${(1200 * rowNum).toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
+          } else if (norm.includes("no") || norm.includes("num") || norm.includes("id")) {
+            rowData[variable] = `DOC-2026-${String(900 + rowNum)}`;
+          } else {
+            rowData[variable] = `Sample ${variable.replace(/_/g, " ")} ${rowNum}`;
+          }
+        }
+      });
+      return {
+        id: `rec_${rowNum}`,
+        data: rowData,
         status: "pending",
-      },
-      {
-        id: "rec_2",
-        data: {
-          ...baseSample,
-          invoice_no: "INV-2026-902",
-          customer_name: "Nexus Cloud Systems",
-          customer_email: "billing@nexuscloud.dev",
-          grand_total: "$3,450.00",
-        },
-        status: "pending",
-      },
-      {
-        id: "rec_3",
-        data: {
-          ...baseSample,
-          invoice_no: "INV-2026-903",
-          customer_name: "Horizon Distributed Corp",
-          customer_email: "finance@horizon-dc.com",
-          grand_total: "$850.00",
-        },
-        status: "pending",
-      },
-    ];
-  }, [template.sampleData]);
+      };
+    });
+  }, [template.sampleData, variables]);
 
   const [records, setRecords] = useState<BatchRecord[]>(initialSampleRows);
+  const [rawUploadedRows, setRawUploadedRows] = useState<Record<string, any>[] | null>(null);
+  const [uploadedHeaders, setUploadedHeaders] = useState<string[]>([]);
+  const [columnMapping, setColumnMapping] = useState<Record<string, string>>({});
+  const [isMappingOpen, setIsMappingOpen] = useState(false);
+
   const [activeInputMode, setActiveInputMode] = useState<"table" | "csv_raw" | "json_raw">("table");
   const [rawText, setRawText] = useState<string>("");
   const [parseError, setParseError] = useState<string | null>(null);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [isProcessingBatch, setIsProcessingBatch] = useState(false);
+  const [isPackagingZip, setIsPackagingZip] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
   const [activeApiView, setActiveApiView] = useState(false);
+
+  const cancelBatchRef = useRef(false);
+  const createdUrlsRef = useRef<string[]>([]);
+
+  // revoke all object urls on unmount to avoid memory leaks
+  useEffect(() => {
+    return () => {
+      createdUrlsRef.current.forEach((url) => {
+        try {
+          URL.revokeObjectURL(url);
+        } catch (_) {}
+      });
+      createdUrlsRef.current = [];
+    };
+  }, []);
+
+  // apply column mapping to raw spreadsheet rows
+  const applyMapping = (
+    rows: Record<string, any>[],
+    mapping: Record<string, string>
+  ): BatchRecord[] => {
+    return rows.map((row, idx) => {
+      const mappedData: Record<string, any> = { ...row };
+      variables.forEach((variable) => {
+        const sourceColumn = mapping[variable];
+        if (sourceColumn && row[sourceColumn] !== undefined) {
+          mappedData[variable] = row[sourceColumn];
+        } else if (mappedData[variable] === undefined) {
+          mappedData[variable] = "";
+        }
+      });
+      return {
+        id: `row_${idx + 1}`,
+        data: mappedData,
+        status: "pending",
+      };
+    });
+  };
+
+  // handle user changing a variable's mapped column dropdown
+  const handleMappingChange = (variable: string, selectedHeader: string) => {
+    const updatedMapping = { ...columnMapping, [variable]: selectedHeader };
+    setColumnMapping(updatedMapping);
+
+    if (rawUploadedRows && rawUploadedRows.length > 0) {
+      const updatedRecords = applyMapping(rawUploadedRows, updatedMapping);
+      setRecords(updatedRecords);
+    }
+  };
 
   // handle raw csv or json import
   const handleApplyRawData = () => {
     setParseError(null);
+    setUploadNotice(null);
     try {
       if (activeInputMode === "csv_raw") {
-        const parsed = parseCsv(rawText);
-        if (parsed.length === 0) {
-          throw new Error("No valid rows found. Include a header line followed by data rows.");
+        const result = parseSpreadsheetText(rawText);
+        setRawUploadedRows(result.rows);
+        setUploadedHeaders(result.headers);
+
+        const mapping = createColumnVariableMapping(result.headers, variables);
+        setColumnMapping(mapping);
+
+        const newRecords = applyMapping(result.rows, mapping);
+        setRecords(newRecords);
+
+        const mappedCount = Object.keys(mapping).length;
+        if (mappedCount < variables.length) {
+          setIsMappingOpen(true);
         }
-        setRecords(
-          parsed.map((row, idx) => ({
-            id: `csv_rec_${idx + 1}`,
-            data: row,
-            status: "pending",
-          }))
+
+        setUploadNotice(
+          `Loaded ${result.rows.length} rows from CSV/TSV text. ${mappedCount} of ${variables.length} variables mapped.`
         );
       } else if (activeInputMode === "json_raw") {
         const parsed = JSON.parse(rawText);
         if (!Array.isArray(parsed) || parsed.length === 0) {
           throw new Error("JSON must be a non-empty array of objects.");
         }
-        setRecords(
-          parsed.map((item, idx) => ({
-            id: `json_rec_${idx + 1}`,
-            data: item,
-            status: "pending",
-          }))
+        const headers = Array.from(
+          new Set(parsed.flatMap((item) => (typeof item === "object" && item !== null ? Object.keys(item) : [])))
         );
+        setRawUploadedRows(parsed);
+        setUploadedHeaders(headers);
+
+        const mapping = createColumnVariableMapping(headers, variables);
+        setColumnMapping(mapping);
+
+        const newRecords = applyMapping(parsed, mapping);
+        setRecords(newRecords);
+        setUploadNotice(`Loaded ${parsed.length} records from raw JSON.`);
       }
       setActiveInputMode("table");
     } catch (err: any) {
@@ -142,52 +203,59 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
     }
   };
 
-  // handle file upload (.csv or .json)
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // handle file upload (.xlsx, .xls, .csv, .tsv, .json)
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const content = event.target?.result as string;
-      if (!content) return;
+    setParseError(null);
+    setUploadNotice(null);
 
-      if (file.name.endsWith(".json")) {
-        try {
-          const parsed = JSON.parse(content);
-          if (Array.isArray(parsed)) {
-            setRecords(
-              parsed.map((item, idx) => ({
-                id: `file_rec_${idx + 1}`,
-                data: item,
-                status: "pending",
-              }))
-            );
-            setActiveInputMode("table");
-            return;
-          }
-        } catch {
-          // fallback to csv
-        }
+    try {
+      const result = await parseSpreadsheetFile(file);
+      if (result.rows.length === 0) {
+        throw new Error("No data rows found in spreadsheet.");
       }
 
-      const parsedCsv = parseCsv(content);
-      if (parsedCsv.length > 0) {
-        setRecords(
-          parsedCsv.map((row, idx) => ({
-            id: `file_rec_${idx + 1}`,
-            data: row,
-            status: "pending",
-          }))
-        );
-        setActiveInputMode("table");
+      setRawUploadedRows(result.rows);
+      setUploadedHeaders(result.headers);
+
+      // auto-map columns to template variables using fuzzy/synonym matching
+      const mapping = createColumnVariableMapping(result.headers, variables);
+      setColumnMapping(mapping);
+
+      const newRecords = applyMapping(result.rows, mapping);
+      setRecords(newRecords);
+      setActiveInputMode("table");
+
+      const mappedCount = Object.keys(mapping).length;
+      // if not all variables were auto-mapped, automatically expand the mapping UI
+      if (mappedCount < variables.length) {
+        setIsMappingOpen(true);
+      } else {
+        setIsMappingOpen(false);
       }
-    };
-    reader.readAsText(file);
+
+      setUploadNotice(
+        `Imported ${result.rows.length} rows from "${file.name}". ${mappedCount} of ${variables.length} variables automatically mapped.`
+      );
+    } catch (err: any) {
+      console.error("spreadsheet import error:", err);
+      setParseError(err.message || "Failed to process spreadsheet file.");
+    } finally {
+      e.target.value = "";
+    }
   };
 
-  // generate single pdf
+  // generate single pdf and track blob url for cleanup
   const generateSinglePdf = async (record: BatchRecord): Promise<{ blob: Blob; url: string }> => {
+    // if record already had a blob url, revoke it before creating a fresh one
+    if (record.pdfUrl) {
+      try {
+        URL.revokeObjectURL(record.pdfUrl);
+      } catch (_) {}
+    }
+
     const response = await fetch("/api/generate-pdf", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -204,25 +272,36 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
 
     const blob = await response.blob();
     const url = URL.createObjectURL(blob);
+    createdUrlsRef.current.push(url);
     return { blob, url };
   };
 
-  // run batch generation sequentially
+  // cancel running batch
+  const handleCancelBatch = () => {
+    cancelBatchRef.current = true;
+  };
+
+  // run batch generation sequentially through concurrency queue with cancellation support
   const handleStartBatch = async () => {
     if (records.length === 0) return;
+    cancelBatchRef.current = false;
     setIsProcessingBatch(true);
     setBatchProgress({ current: 0, total: records.length });
 
     const updated = [...records];
 
     for (let i = 0; i < updated.length; i++) {
+      if (cancelBatchRef.current) {
+        break;
+      }
+
       setBatchProgress({ current: i + 1, total: updated.length });
       updated[i] = { ...updated[i], status: "generating", error: undefined };
       setRecords([...updated]);
 
       try {
-        const { url } = await generateSinglePdf(updated[i]);
-        updated[i] = { ...updated[i], status: "ready", pdfUrl: url };
+        const { blob, url } = await generateSinglePdf(updated[i]);
+        updated[i] = { ...updated[i], status: "ready", pdfUrl: url, blob };
       } catch (err: any) {
         updated[i] = { ...updated[i], status: "failed", error: err.message };
       }
@@ -233,27 +312,36 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
     setIsProcessingBatch(false);
   };
 
-  // trigger download for ready records
-  const handleDownloadAll = () => {
-    records.forEach((rec, idx) => {
-      if (rec.pdfUrl) {
-        setTimeout(() => {
-          const a = document.createElement("a");
-          a.href = rec.pdfUrl!;
-          const docId = rec.data.invoice_no || rec.data.id || `doc_${idx + 1}`;
-          a.download = `${template.name.toLowerCase().replace(/\s+/g, "-")}-${docId}.pdf`;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-        }, idx * 250);
-      }
-    });
+  // 1-click download all ready pdfs as a single zip archive
+  const handleDownloadZip = async () => {
+    const readyItems = records.filter((r) => r.status === "ready" && r.blob);
+    if (readyItems.length === 0) return;
+
+    setIsPackagingZip(true);
+    try {
+      const zipItems = readyItems.map((rec, idx) => {
+        const docIdentifier = rec.data.invoice_no || rec.data.id || `${idx + 1}`;
+        const safeDocId = String(docIdentifier).replace(/[^a-zA-Z0-9_-]/g, "_");
+        const safeName = template.name.toLowerCase().replace(/[^a-z0-9]/g, "-");
+        return {
+          filename: `${safeName}-${safeDocId}.pdf`,
+          blob: rec.blob!,
+        };
+      });
+
+      const zipFilename = `${template.name.toLowerCase().replace(/[^a-z0-9]/g, "-")}-batch-${readyItems.length}-pdfs.zip`;
+      await downloadBatchZipArchive(zipItems, zipFilename);
+    } catch (err: any) {
+      console.error("error packaging zip archive:", err);
+    } finally {
+      setIsPackagingZip(false);
+    }
   };
 
   const readyCount = records.filter((r) => r.status === "ready").length;
 
   return (
-    <div className="min-h-screen bg-canvas text-primary flex flex-col font-sans">
+    <div className="min-h-screen bg-page text-primary flex flex-col font-sans">
       {/* top navbar */}
       <header className="h-14 border-b border-theme bg-surface px-6 flex items-center justify-between sticky top-0 z-20">
         <div className="flex items-center gap-3">
@@ -278,7 +366,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
           <h1 className="font-bold text-sm tracking-tight text-primary flex items-center gap-2">
             <span>{template.name}</span>
             <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-subtle border border-theme text-muted">
-              Batch Runner
+              Batch Generator
             </span>
           </h1>
         </div>
@@ -300,7 +388,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
       </header>
 
       {/* main content container */}
-      <main className="flex-1 w-full px-6 py-6 max-w-6xl mx-auto space-y-6">
+      <main className="flex-1 w-full px-6 lg:px-10 py-6 space-y-5">
         {/* developer rest api panel */}
         {activeApiView && (
           <div className="border border-theme bg-surface rounded-xl p-5 shadow-xs">
@@ -310,7 +398,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                   Developer REST API Endpoint
                 </h2>
                 <p className="text-[11px] text-muted mt-0.5">
-                  Generate PDFs on the fly from backend microservices or background queues.
+                  Generate PDFs on the fly from backend microservices or background automation pipelines.
                 </p>
               </div>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-surface-subtle border border-theme text-terracotta font-semibold">
@@ -321,7 +409,8 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
             <div className="mt-4">
               <CodeSnippetBlock
                 language="bash"
-                code={`curl -X POST https://docengine.dev/api/generate-pdf \\
+                code={`curl -X POST https://your-domain.com/api/generate-pdf \\
+  -H "Authorization: Bearer doc_live_YOUR_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
     "template": { "id": "${template.id}" },
@@ -332,11 +421,11 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
           </div>
         )}
 
-        {/* variables summary banner */}
+        {/* variables & download template header bar */}
         <div className="border border-theme bg-surface rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs">
           <div>
             <h2 className="text-xs font-bold uppercase tracking-wider text-muted">
-              Detected Template Variables ({variables.length})
+              Template Variables ({variables.length})
             </h2>
             <div className="mt-2 flex flex-wrap gap-1.5 items-center">
               {variables.map((v) => (
@@ -355,33 +444,189 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <label className="px-3 py-1.5 border border-theme hover:border-terracotta/40 bg-surface-subtle text-xs font-medium rounded-lg cursor-pointer transition-colors">
-              <span>Upload CSV / JSON</span>
+          {/* spreadsheet actions: upload and template download */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {/* download pre-formatted spreadsheet template */}
+            <button
+              type="button"
+              onClick={() => exportSampleSpreadsheet(variables, template.sampleData, "xlsx", template.name)}
+              className="px-3 py-1.5 border border-theme hover:border-terracotta/40 bg-surface-subtle text-xs font-medium rounded-lg cursor-pointer transition-colors flex items-center gap-1.5 shadow-xs"
+              title="Download an Excel file pre-filled with matching column headers"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-green-600" />
+              <span>Download Excel Template</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => exportSampleSpreadsheet(variables, template.sampleData, "csv", template.name)}
+              className="px-2.5 py-1.5 border border-theme hover:border-terracotta/40 bg-surface-subtle text-xs font-medium rounded-lg cursor-pointer transition-colors flex items-center gap-1 shadow-xs"
+              title="Download a CSV template"
+            >
+              <FileText className="w-3.5 h-3.5 text-muted" />
+              <span>CSV</span>
+            </button>
+
+            {/* upload spreadsheet file */}
+            <label className="px-3.5 py-1.5 bg-nav-btn font-semibold text-xs rounded-lg cursor-pointer transition-colors flex items-center gap-1.5 shadow-xs">
+              <Upload className="w-3.5 h-3.5" />
+              <span>Upload Spreadsheet</span>
               <input
                 type="file"
-                accept=".csv,.tsv,.json,.txt"
+                accept=".xlsx,.xls,.csv,.tsv,.json"
                 onChange={handleFileUpload}
                 className="hidden"
               />
             </label>
+
             <button
+              type="button"
               onClick={() => {
                 setRecords(initialSampleRows);
+                setRawUploadedRows(null);
+                setUploadedHeaders([]);
+                setColumnMapping({});
+                setIsMappingOpen(false);
                 setActiveInputMode("table");
+                setUploadNotice(null);
+                setParseError(null);
               }}
               className="px-3 py-1.5 border border-theme hover:border-terracotta/40 bg-surface-subtle text-xs font-medium rounded-lg cursor-pointer transition-colors"
             >
-              Reset Sample Rows
+              Reset
             </button>
           </div>
         </div>
 
-        {/* input tabs */}
+        {/* upload feedback notice */}
+        {uploadNotice && (
+          <div className="p-3 bg-surface border border-green-500/30 rounded-xl text-xs text-green-600 flex items-center justify-between shadow-xs">
+            <div className="flex items-center gap-2">
+              <Check className="w-4 h-4 shrink-0" />
+              <span>{uploadNotice}</span>
+            </div>
+            {uploadedHeaders.length > 0 && !isMappingOpen && (
+              <button
+                type="button"
+                onClick={() => setIsMappingOpen(true)}
+                className="text-[11px] font-semibold text-terracotta hover:underline cursor-pointer ml-3"
+              >
+                Configure Column Mapping
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* parse error notice */}
+        {parseError && (
+          <div className="p-3 bg-surface border border-red-500/30 rounded-xl text-xs text-red-500 flex items-center gap-2 shadow-xs">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{parseError}</span>
+          </div>
+        )}
+
+        {/* visual spreadsheet column mapping card */}
+        {uploadedHeaders.length > 0 && (
+          <div className="border border-theme bg-surface rounded-xl p-5 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-theme gap-2">
+              <div>
+                <h3 className="text-xs font-bold text-primary tracking-tight flex items-center gap-2">
+                  <span>Spreadsheet Column Mapping</span>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-surface-subtle border border-theme text-muted">
+                    {uploadedHeaders.length} columns in file
+                  </span>
+                </h3>
+                <p className="text-[11px] text-muted mt-0.5 leading-normal">
+                  Map each template variable to a column from your spreadsheet. The table updates in real time.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-[11px] font-medium text-muted">
+                  {variables.filter((v) => Boolean(columnMapping[v])).length} of {variables.length} mapped
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsMappingOpen(!isMappingOpen)}
+                  className="px-2.5 py-1 text-xs font-semibold border border-theme rounded-lg bg-surface-subtle hover:bg-surface transition-colors cursor-pointer"
+                >
+                  {isMappingOpen ? "Collapse Mapping" : "Edit Mapping"}
+                </button>
+              </div>
+            </div>
+
+            {isMappingOpen && (
+              <div className="mt-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {variables.map((variable) => {
+                  const mappedCol = columnMapping[variable] || "";
+                  const previewVal = mappedCol && rawUploadedRows?.[0]?.[mappedCol];
+
+                  return (
+                    <div
+                      key={variable}
+                      className={`p-3 rounded-xl border transition-colors flex flex-col gap-2 ${
+                        mappedCol
+                          ? "border-theme bg-surface-subtle/40"
+                          : "border-terracotta/40 bg-terracotta/5"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-mono font-bold text-terracotta">
+                          {`{{${variable}}}`}
+                        </span>
+                        {mappedCol ? (
+                          <span className="text-[10px] text-green-600 font-semibold flex items-center gap-1">
+                            <Check className="w-3 h-3" /> Mapped
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-terracotta font-semibold">
+                            Needs Mapping
+                          </span>
+                        )}
+                      </div>
+
+                      <select
+                        value={mappedCol}
+                        onChange={(e) => handleMappingChange(variable, e.target.value)}
+                        className="w-full h-8 px-2 text-xs bg-surface border border-theme rounded-lg text-primary focus:outline-none focus:border-terracotta transition-colors font-medium cursor-pointer"
+                      >
+                        <option value="">-- Choose column from Excel --</option>
+                        {uploadedHeaders.map((header) => {
+                          const preview = rawUploadedRows?.[0]?.[header];
+                          const previewStr =
+                            preview !== undefined && preview !== ""
+                              ? ` (e.g. "${String(preview).slice(0, 16)}")`
+                              : "";
+                          return (
+                            <option key={header} value={header}>
+                              {header}
+                              {previewStr}
+                            </option>
+                          );
+                        })}
+                      </select>
+
+                      {previewVal !== undefined && previewVal !== "" && (
+                        <div className="text-[10px] text-muted truncate">
+                          Row 1 preview:{" "}
+                          <span className="font-mono text-primary font-medium">
+                            {String(previewVal)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* table container */}
         <div className="border border-theme bg-surface rounded-xl overflow-hidden shadow-xs">
-          <div className="flex items-center justify-between border-b border-theme px-4 py-2 bg-surface-subtle">
+          <div className="flex items-center justify-between border-b border-theme px-4 py-2.5 bg-surface-subtle">
             <div className="flex items-center gap-1">
               <button
+                type="button"
                 onClick={() => setActiveInputMode("table")}
                 className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                   activeInputMode === "table"
@@ -389,9 +634,10 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                     : "text-muted hover:text-primary"
                 }`}
               >
-                Table Data ({records.length} records)
+                Table View ({records.length} records)
               </button>
               <button
+                type="button"
                 onClick={() => {
                   setActiveInputMode("csv_raw");
                   setRawText(
@@ -406,9 +652,10 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                     : "text-muted hover:text-primary"
                 }`}
               >
-                Paste CSV
+                Raw CSV
               </button>
               <button
+                type="button"
                 onClick={() => {
                   setActiveInputMode("json_raw");
                   setRawText(JSON.stringify(records.map((r) => r.data), null, 2));
@@ -419,27 +666,54 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                     : "text-muted hover:text-primary"
                 }`}
               >
-                Paste JSON
+                Raw JSON
               </button>
             </div>
 
             <div className="flex items-center gap-2">
               {readyCount > 0 && (
                 <button
-                  onClick={handleDownloadAll}
-                  className="px-3 py-1 bg-surface border border-theme hover:border-terracotta/40 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                  type="button"
+                  onClick={handleDownloadZip}
+                  disabled={isPackagingZip}
+                  className="px-3.5 py-1.5 bg-surface border border-theme hover:border-terracotta/40 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs disabled:opacity-50"
+                  title="Download all rendered PDFs in a single clean ZIP archive"
                 >
-                  Download All ({readyCount})
+                  {isPackagingZip ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Archive className="w-3.5 h-3.5 text-terracotta" />
+                  )}
+                  <span>
+                    {isPackagingZip
+                      ? "Packaging ZIP..."
+                      : `Download All as ZIP (${readyCount})`}
+                  </span>
                 </button>
               )}
+
+              {isProcessingBatch && (
+                <button
+                  type="button"
+                  onClick={handleCancelBatch}
+                  className="px-3 py-1.5 border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-red-500 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                >
+                  Stop Batch
+                </button>
+              )}
+
               <button
+                type="button"
                 onClick={handleStartBatch}
                 disabled={isProcessingBatch || records.length === 0}
-                className="px-4 py-1 bg-nav-btn font-semibold text-xs rounded-lg transition-colors cursor-pointer shadow-xs disabled:opacity-50"
+                className="px-4 py-1.5 bg-nav-btn font-semibold text-xs rounded-lg transition-colors cursor-pointer shadow-xs disabled:opacity-50 flex items-center gap-1.5"
               >
-                {isProcessingBatch
-                  ? `Rendering ${batchProgress?.current || 0} of ${batchProgress?.total || 0}...`
-                  : `Generate ${records.length} PDFs`}
+                {isProcessingBatch && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>
+                  {isProcessingBatch
+                    ? `Rendering ${batchProgress?.current || 0} of ${batchProgress?.total || 0}...`
+                    : `Generate ${records.length} PDFs`}
+                </span>
               </button>
             </div>
           </div>
@@ -454,6 +728,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                     : "Paste a JSON array of objects with keys matching template variables."}
                 </span>
                 <button
+                  type="button"
                   onClick={handleApplyRawData}
                   className="px-3 py-1 bg-nav-btn font-semibold text-xs rounded-lg transition-colors cursor-pointer shadow-xs"
                 >
@@ -461,18 +736,16 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                 </button>
               </div>
 
-              {parseError && (
-                <div className="p-3 bg-red-500/10 border border-red-500/20 text-red-500 text-xs rounded-lg font-mono">
-                  {parseError}
-                </div>
-              )}
-
               <textarea
                 value={rawText}
                 onChange={(e) => setRawText(e.target.value)}
                 rows={12}
-                className="w-full font-mono text-xs p-3 bg-canvas border border-theme rounded-lg text-primary focus:outline-none focus:border-terracotta transition-colors resize-y"
-                placeholder={activeInputMode === "csv_raw" ? "invoice_no,customer_name,grand_total\nINV-01,Acme Corp,$120.00" : "[\n  {\n    \"invoice_no\": \"INV-01\"\n  }\n]"}
+                className="w-full font-mono text-xs p-3 bg-page border border-theme rounded-lg text-primary focus:outline-none focus:border-terracotta transition-colors resize-y"
+                placeholder={
+                  activeInputMode === "csv_raw"
+                    ? "invoice_no,customer_name,grand_total\nINV-01,Acme Corp,$120.00"
+                    : '[\n  {\n    "invoice_no": "INV-01"\n  }\n]'
+                }
               />
             </div>
           )}
@@ -509,22 +782,43 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                           </span>
                         )}
                         {rec.status === "ready" && (
-                          <span className="text-[10px] font-medium px-2 py-0.5 rounded bg-green-500/10 border border-green-500/30 text-green-600 font-semibold">
-                            PDF Ready
+                          <span className="text-[10px] font-medium px-2 py-0.5 rounded bg-green-500/10 border border-green-500/30 text-green-600 font-semibold flex items-center gap-1 w-fit">
+                            <Check className="w-3 h-3" />
+                            <span>Ready</span>
                           </span>
                         )}
                         {rec.status === "failed" && (
-                          <span className="text-[10px] font-medium px-2 py-0.5 rounded bg-red-500/10 border border-red-500/30 text-red-500" title={rec.error}>
+                          <span
+                            className="text-[10px] font-medium px-2 py-0.5 rounded bg-red-500/10 border border-red-500/30 text-red-500"
+                            title={rec.error}
+                          >
                             Failed
                           </span>
                         )}
                       </td>
 
                       {variables.map((v) => (
-                        <td key={v} className="py-2.5 px-4 font-mono text-[11px] text-primary truncate max-w-xs">
-                          {rec.data[v] !== undefined ? String(rec.data[v]) : (
-                            <span className="text-muted italic">undefined</span>
-                          )}
+                        <td key={v} className="p-1 font-mono text-[11px] text-primary">
+                          <input
+                            type="text"
+                            value={rec.data[v] !== undefined ? String(rec.data[v]) : ""}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setRecords((prev) => {
+                                const next = [...prev];
+                                next[idx] = {
+                                  ...next[idx],
+                                  data: {
+                                    ...next[idx].data,
+                                    [v]: val,
+                                  },
+                                };
+                                return next;
+                              });
+                            }}
+                            className="w-full px-2 py-1 bg-transparent hover:bg-surface-subtle focus:bg-surface border border-transparent hover:border-theme focus:border-terracotta rounded text-[11px] font-mono text-primary outline-none transition-colors"
+                            placeholder="empty"
+                          />
                         </td>
                       ))}
 
@@ -533,20 +827,22 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                           {rec.pdfUrl ? (
                             <a
                               href={rec.pdfUrl}
-                              download={`${template.name.toLowerCase().replace(/\s+/g, "-")}-${rec.data.invoice_no || idx + 1}.pdf`}
-                              className="px-2.5 py-1 bg-nav-btn font-semibold text-[11px] rounded-md transition-colors shadow-xs"
+                              download={`${template.name.toLowerCase().replace(/[^a-z0-9]/g, "-")}-${rec.data.invoice_no || idx + 1}.pdf`}
+                              className="px-2.5 py-1 bg-nav-btn font-semibold text-[11px] rounded-md transition-colors shadow-xs flex items-center gap-1"
                             >
-                              Download
+                              <Download className="w-3 h-3" />
+                              <span>PDF</span>
                             </a>
                           ) : (
                             <button
+                              type="button"
                               onClick={async () => {
                                 const updated = [...records];
                                 updated[idx] = { ...updated[idx], status: "generating", error: undefined };
                                 setRecords([...updated]);
                                 try {
-                                  const { url } = await generateSinglePdf(updated[idx]);
-                                  updated[idx] = { ...updated[idx], status: "ready", pdfUrl: url };
+                                  const { blob, url } = await generateSinglePdf(updated[idx]);
+                                  updated[idx] = { ...updated[idx], status: "ready", pdfUrl: url, blob };
                                 } catch (e: any) {
                                   updated[idx] = { ...updated[idx], status: "failed", error: e.message };
                                 }

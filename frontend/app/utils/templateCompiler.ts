@@ -8,6 +8,18 @@ import {
   TextBlockConfig,
 } from "./templateTypes";
 
+// helper to escape html characters to prevent xss, tag injection, and document corruption
+export function escapeHtml(value: any): string {
+  if (value === null || value === undefined) return "";
+  const str = String(value);
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 // helper to extract variable tokens from sections
 export function extractTemplateVariables(sections?: any[]): string[] {
   if (!sections || !Array.isArray(sections)) return [];
@@ -18,8 +30,17 @@ export function extractTemplateVariables(sections?: any[]): string[] {
   return Array.from(new Set(cleaned));
 }
 
-// helper to interpolate {{variable}} strings using provided data
+// helper to interpolate {{variable}} strings using provided data with strict html escaping
 export function interpolateText(text: string, data: Record<string, any>): string {
+  if (!text) return "";
+  const escapedBase = escapeHtml(text);
+  return escapedBase.replace(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g, (_match, key) => {
+    return data[key] !== undefined ? escapeHtml(data[key]) : `{{${key}}}`;
+  });
+}
+
+// helper to interpolate raw text without html escaping (e.g. for qr code binary payloads)
+export function interpolateRawText(text: string, data: Record<string, any>): string {
   if (!text) return "";
   return text.replace(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g, (_match, key) => {
     return data[key] !== undefined ? String(data[key]) : `{{${key}}}`;
@@ -67,7 +88,7 @@ export async function compileTemplateToHtml(
             const val = interpolateText(f.value, data);
             return `
             <div style="background: #F6F6F4; border: 1px solid #DCDCDA; border-radius: 8px; padding: 10px 14px;">
-              <div style="font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: #526384;">${f.label}</div>
+              <div style="font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: #526384;">${escapeHtml(f.label)}</div>
               <div style="font-size: 13px; font-weight: 600; color: ${primaryColor}; margin-top: 4px;">${val}</div>
             </div>
           `;
@@ -90,7 +111,7 @@ export async function compileTemplateToHtml(
           .map(
             (c) => `
             <th style="padding: 10px 12px; text-align: ${c.align || "left"}; width: ${c.width || "auto"}; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #526384; border-bottom: 1px solid #DCDCDA;">
-              ${c.label}
+              ${escapeHtml(c.label)}
             </th>
           `
           )
@@ -106,7 +127,7 @@ export async function compileTemplateToHtml(
                   .map(
                     (col) => `
                   <td style="padding: 10px 12px; font-size: 12px; color: ${primaryColor}; text-align: ${col.align || "left"};">
-                    ${row[col.key] !== undefined ? String(row[col.key]) : "-"}
+                    ${row[col.key] !== undefined ? escapeHtml(row[col.key]) : "-"}
                   </td>
                 `
                   )
@@ -129,7 +150,7 @@ export async function compileTemplateToHtml(
             <tfoot>
               <tr>
                 <td colspan="${(cfg.columns?.length || 2) - 1}" style="padding: 14px 12px; text-align: right; font-size: 12px; font-weight: 700; color: #526384;">
-                  ${cfg.totalLabel || "Grand Total"}:
+                  ${escapeHtml(cfg.totalLabel || "Grand Total")}:
                 </td>
                 <td style="padding: 14px 12px; text-align: right; font-size: 15px; font-weight: 800; color: ${primaryColor};">
                   ${interpolateText(cfg.totalValue, data)}
@@ -155,11 +176,12 @@ export async function compileTemplateToHtml(
 
       case "code_verification": {
         const cfg = section.config as CodeVerificationConfig;
-        const rawValue = interpolateText(cfg.value, data);
+        const rawPayload = interpolateRawText(cfg.value, data);
+        const displayValue = interpolateText(cfg.value, data);
         let qrDataUrl = "";
 
         try {
-          qrDataUrl = await QRCode.toDataURL(rawValue || "https://docengine.dev", {
+          qrDataUrl = await QRCode.toDataURL(rawPayload || "https://docengine.dev", {
             width: 120,
             margin: 1,
             color: {
@@ -176,13 +198,13 @@ export async function compileTemplateToHtml(
             ${qrDataUrl ? `<img src="${qrDataUrl}" width="72" height="72" style="display: block; border-radius: 4px; border: 1px solid #DCDCDA;" alt="Verification QR" />` : ""}
             <div>
               <div style="font-size: 11px; font-weight: 700; color: ${primaryColor}; text-transform: uppercase; letter-spacing: 0.04em;">
-                ${cfg.label || "Authenticity Verification"}
+                ${escapeHtml(cfg.label || "Authenticity Verification")}
               </div>
               <div style="font-size: 11px; color: #526384; margin-top: 2px;">
-                ${cfg.caption || "Scan to verify this document against secure database records."}
+                ${escapeHtml(cfg.caption || "Scan to verify this document against secure database records.")}
               </div>
               <div style="font-size: 10px; font-family: monospace; color: ${accentColor}; margin-top: 4px; word-break: break-all;">
-                ${rawValue}
+                ${displayValue}
               </div>
             </div>
           </div>
@@ -195,7 +217,7 @@ export async function compileTemplateToHtml(
         const content = interpolateText(cfg.content, data);
         renderedSections.push(`
           <div style="padding: 14px 16px; background: #F6F6F4; border: 1px solid #DCDCDA; border-radius: 8px; margin-bottom: 24px;">
-            ${cfg.heading ? `<div style="font-size: 11px; font-weight: 700; color: ${primaryColor}; text-transform: uppercase; margin-bottom: 4px;">${cfg.heading}</div>` : ""}
+            ${cfg.heading ? `<div style="font-size: 11px; font-weight: 700; color: ${primaryColor}; text-transform: uppercase; margin-bottom: 4px;">${escapeHtml(cfg.heading)}</div>` : ""}
             <div style="font-size: 11px; color: #526384; line-height: 1.6; white-space: pre-wrap;">${content}</div>
           </div>
         `);
@@ -209,10 +231,10 @@ export async function compileTemplateToHtml(
     <html lang="en">
     <head>
       <meta charset="UTF-8" />
-      <title>${template.name}</title>
+      <title>${escapeHtml(template.name || "Document")}</title>
       <style>
         @page {
-          size: ${isA4 ? "A4" : "letter"} portrait;
+          size: ${isA4 ? "A4" : "letter"} ${template.orientation === "landscape" ? "landscape" : "portrait"};
           margin: 15mm;
         }
         * {

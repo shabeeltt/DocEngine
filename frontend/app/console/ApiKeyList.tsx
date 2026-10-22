@@ -30,6 +30,7 @@ export default function ApiKeyList({
   } | null>(null);
 
   const [revokeError, setRevokeError] = useState<string | null>(null);
+  const [regenerateError, setRegenerateError] = useState<string | null>(null);
 
   // handle key revocation
   const handleConfirmRevoke = async () => {
@@ -56,29 +57,35 @@ export default function ApiKeyList({
   const handleConfirmRegenerate = async () => {
     if (!keyToRegenerate) return;
     setIsRegenerating(true);
+    setRegenerateError(null);
     try {
       const rawKey = generateRawKey();
       const keyHash = await hashApiKey(rawKey);
       const keyPrefix = maskKeyPrefix(rawKey);
 
       const supabase = createClient();
-      const { error } = await supabase
+      const { data: updatedRows, error } = await supabase
         .from("api_keys")
         .update({
           key_prefix: keyPrefix,
           key_hash: keyHash,
           last_used_at: null,
         })
-        .eq("id", keyToRegenerate.id);
+        .eq("id", keyToRegenerate.id)
+        .select();
 
       if (error) throw error;
+      if (!updatedRows || updatedRows.length === 0) {
+        throw new Error("Key update rejected by database permissions. Ensure RLS update policy is active in Supabase.");
+      }
 
       const keyName = keyToRegenerate.name;
       setKeyToRegenerate(null);
       router.refresh();
       setNewKeyDisplay({ rawKey, keyName, isRegenerated: true });
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to regenerate API key:", err);
+      setRegenerateError(err.message || "Failed to regenerate API key. Please check database permissions.");
     } finally {
       setIsRegenerating(false);
     }
@@ -86,11 +93,11 @@ export default function ApiKeyList({
 
   if (apiKeys.length === 0) {
     return (
-      <div className="border border-dashed border-theme rounded-xl p-12 text-center bg-surface">
+      <div className="border border-dashed border-theme rounded-xl p-12 text-center bg-surface flex flex-col items-center justify-center">
         <h3 className="text-sm font-bold text-primary tracking-tight">
           No API keys found
         </h3>
-        <p className="text-xs text-muted mt-1 max-w-sm mx-auto leading-normal">
+        <p className="text-xs text-muted mt-1 max-w-sm leading-normal">
           Create an API key to trigger automated PDF rendering from your backend microservices, webhooks, or automation scripts.
         </p>
         <button
@@ -154,7 +161,10 @@ export default function ApiKeyList({
                     <div className="flex items-center justify-end gap-2">
                       <button
                         type="button"
-                        onClick={() => setKeyToRegenerate(key)}
+                        onClick={() => {
+                          setRegenerateError(null);
+                          setKeyToRegenerate(key);
+                        }}
                         className="px-2.5 py-1 text-[11px] font-semibold border border-theme bg-surface-subtle hover:bg-surface text-primary rounded-lg transition-colors cursor-pointer"
                         title="Regenerate this key and replace it with a fresh secret"
                       >
@@ -162,7 +172,10 @@ export default function ApiKeyList({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setKeyToRevoke(key)}
+                        onClick={() => {
+                          setRevokeError(null);
+                          setKeyToRevoke(key);
+                        }}
                         className="px-2.5 py-1 text-[11px] font-medium text-muted hover:text-red-500 transition-colors cursor-pointer"
                       >
                         Revoke
@@ -185,10 +198,12 @@ export default function ApiKeyList({
         cancelLabel="Cancel"
         variant="danger"
         isLoading={isRegenerating}
+        errorMessage={regenerateError}
         onConfirm={handleConfirmRegenerate}
         onClose={() => {
           if (!isRegenerating) {
             setKeyToRegenerate(null);
+            setRegenerateError(null);
           }
         }}
       />

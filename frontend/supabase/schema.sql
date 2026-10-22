@@ -55,9 +55,48 @@ create policy "users can insert their own api keys"
     on public.api_keys for insert
     with check (auth.uid() = user_id);
 
+create policy "users can update their own api keys"
+    on public.api_keys for update
+    using (auth.uid() = user_id)
+    with check (auth.uid() = user_id);
+
 create policy "users can delete their own api keys"
     on public.api_keys for delete
     using (auth.uid() = user_id);
+
+-- security definer function to securely validate api keys from serverless routes without cookies
+create or replace function public.validate_api_key(p_key_hash text)
+returns table (id uuid, user_id uuid)
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+    update public.api_keys
+    set last_used_at = now()
+    where key_hash = p_key_hash;
+
+    return query
+    select ak.id, ak.user_id
+    from public.api_keys ak
+    where ak.key_hash = p_key_hash;
+end;
+$$;
+
+-- security definer function to fetch template for authenticated api key requests without cookies
+create or replace function public.get_template_for_api_user(p_template_id uuid, p_user_id uuid)
+returns setof public.templates
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+    return query
+    select *
+    from public.templates
+    where id = p_template_id and user_id = p_user_id;
+end;
+$$;
 
 -- 3. generation_logs table
 create table if not exists public.generation_logs (

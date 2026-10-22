@@ -75,7 +75,7 @@ export default function CustomDropdownSelect<T extends string | number = string>
       </button>
 
       {isOpen && (
-        <div className="absolute left-0 mt-1.5 w-full min-w-[120px] bg-surface border border-theme rounded-lg shadow-xl z-50 py-1 overflow-hidden animate-in fade-in zoom-in-95 duration-100 ring-1 ring-black/5 dark:ring-white/10">
+        <div className="absolute left-0 mt-1.5 w-full min-w-[120px] bg-surface border border-theme rounded-lg shadow-xl z-50 py-1 overflow-hidden transition-all ring-1 ring-black/5 dark:ring-white/10">
           {options.map((option) => {
             const isSelected = option.value === value;
             return (

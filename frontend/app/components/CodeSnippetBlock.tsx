@@ -63,7 +63,7 @@ export default function CodeSnippetBlock({
         </button>
       </div>
 
-      <pre className="p-4 font-mono text-xs text-primary overflow-x-auto leading-relaxed bg-canvas/50">
+      <pre className="p-4 font-mono text-xs text-primary overflow-x-auto leading-relaxed bg-page">
         {code}
       </pre>
     </div>

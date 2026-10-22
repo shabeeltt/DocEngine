@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 interface ConfirmationDialogProps {
   isOpen: boolean;
@@ -121,9 +121,8 @@ export default function ConfirmationDialog({
           </div>
         ) : (
           <div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-red-500/10 border border-red-500/20 text-red-500 text-[10px] font-bold uppercase tracking-wider mb-2">
-              <AlertTriangle className="w-3.5 h-3.5" />
-              <span>Non-Reversible Action</span>
+            <div className="text-[11px] font-bold text-red-500 uppercase tracking-wider mb-1.5">
+              Non-Reversible Action
             </div>
 
             <h3 className="text-base font-bold text-primary tracking-tight mt-1">

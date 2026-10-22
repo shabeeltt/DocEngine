@@ -31,7 +31,10 @@ export default async function ConsoleContent() {
 
   return (
     <div className="min-h-screen bg-page flex flex-col font-sans">
-      <ConsoleHeader userEmail={user.email || "User"} />
+      <ConsoleHeader
+        userName={user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split("@")[0]}
+        userEmail={user.email || "User"}
+      />
       <main className="flex-1 w-full px-6 lg:px-10 py-6">
         <ConsoleClient
           initialTemplates={(templates as TemplateRow[]) || []}

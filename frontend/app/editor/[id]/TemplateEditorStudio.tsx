@@ -28,8 +28,17 @@ export default function TemplateEditorStudio({
   userId,
 }: TemplateEditorStudioProps) {
   const router = useRouter();
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [template, setTemplate] = useState<TemplateModel & { id: string }>(initialTemplate);
+  const [description, setDescription] = useState(initialTemplate.description || "");
 
   const handleBack = () => {
+    if (hasUnsavedChanges) {
+      const confirmLeave = window.confirm(
+        "You have unsaved changes to this template. Are you sure you want to leave without saving?"
+      );
+      if (!confirmLeave) return;
+    }
     if (typeof window !== "undefined" && window.history.length > 1) {
       router.back();
     } else {
@@ -37,7 +46,18 @@ export default function TemplateEditorStudio({
     }
   };
 
-  const [template, setTemplate] = useState<TemplateModel & { id: string }>(initialTemplate);
+  // protect from accidental tab close or page reload when unsaved changes exist
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (hasUnsavedChanges) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [hasUnsavedChanges]);
+
   const [sampleData, setSampleData] = useState<Record<string, any>>(
     initialTemplate.sampleData && Object.keys(initialTemplate.sampleData).length > 0
       ? initialTemplate.sampleData
@@ -110,7 +130,9 @@ export default function TemplateEditorStudio({
         .from("templates")
         .update({
           name: template.name,
+          description: description,
           page_size: template.pageSize,
+          orientation: template.orientation || "portrait",
           schema_json: { sections: template.sections },
           sample_data: sampleData,
           updated_at: new Date().toISOString(),
@@ -118,6 +140,7 @@ export default function TemplateEditorStudio({
         .eq("id", template.id);
 
       if (error) throw error;
+      setHasUnsavedChanges(false);
       setSaveStatus("Saved successfully.");
       setTimeout(() => setSaveStatus(null), 3000);
     } catch (err: any) {
@@ -164,6 +187,7 @@ export default function TemplateEditorStudio({
 
   // update section config
   const updateSectionConfig = (sectionId: string, newConfig: any) => {
+    setHasUnsavedChanges(true);
     setTemplate((prev) => ({
       ...prev,
       sections: prev.sections.map((s) => (s.id === sectionId ? { ...s, config: newConfig } : s)),
@@ -209,6 +233,7 @@ export default function TemplateEditorStudio({
       newConfig = { heading: "Terms & Conditions", content: "{{payment_notes}}" };
     }
 
+    setHasUnsavedChanges(true);
     const newSection: TemplateSection = { id, type, config: newConfig };
     setTemplate((prev) => ({ ...prev, sections: [...prev.sections, newSection] }));
     setSelectedSectionId(id);
@@ -216,6 +241,7 @@ export default function TemplateEditorStudio({
 
   // remove section
   const handleRemoveSection = (sectionId: string) => {
+    setHasUnsavedChanges(true);
     setTemplate((prev) => ({
       ...prev,
       sections: prev.sections.filter((s) => s.id !== sectionId),
@@ -229,6 +255,7 @@ export default function TemplateEditorStudio({
   const handleMoveSection = (index: number, direction: "up" | "down") => {
     const targetIndex = direction === "up" ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= template.sections.length) return;
+    setHasUnsavedChanges(true);
     const newSections = [...template.sections];
     const [moved] = newSections.splice(index, 1);
     newSections.splice(targetIndex, 0, moved);
@@ -238,6 +265,7 @@ export default function TemplateEditorStudio({
   // handle sample json update
   const handleJsonChange = (val: string) => {
     setSampleDataRaw(val);
+    setHasUnsavedChanges(true);
     try {
       const parsed = JSON.parse(val);
       setSampleData(parsed);
@@ -275,15 +303,46 @@ export default function TemplateEditorStudio({
           <input
             type="text"
             value={template.name}
-            onChange={(e) => setTemplate((prev) => ({ ...prev, name: e.target.value }))}
-            className="h-8 px-2 text-xs font-bold text-primary bg-surface-subtle border border-theme rounded-md focus:outline-none focus:border-terracotta transition-colors"
+            onChange={(e) => {
+              setTemplate((prev) => ({ ...prev, name: e.target.value }));
+              setHasUnsavedChanges(true);
+            }}
+            placeholder="Template Name"
+            className="h-8 px-2 text-xs font-bold text-primary bg-surface-subtle border border-theme rounded-md focus:outline-none focus:border-terracotta transition-colors w-36"
+            title="Template Name"
+          />
+          <input
+            type="text"
+            value={description}
+            onChange={(e) => {
+              setDescription(e.target.value);
+              setHasUnsavedChanges(true);
+            }}
+            placeholder="Description (optional)"
+            className="h-8 px-2 text-xs text-muted hover:text-primary focus:text-primary bg-surface-subtle border border-theme rounded-md focus:outline-none focus:border-terracotta transition-colors w-44 hidden xl:inline-block"
+            title="Template Description"
           />
           <CustomDropdownSelect
             value={template.pageSize}
-            onChange={(val) => setTemplate((prev) => ({ ...prev, pageSize: val as any }))}
+            onChange={(val) => {
+              setTemplate((prev) => ({ ...prev, pageSize: val as any }));
+              setHasUnsavedChanges(true);
+            }}
             options={[
               { value: "A4", label: "A4 Print" },
               { value: "Letter", label: "US Letter" },
+            ]}
+            className="w-28"
+          />
+          <CustomDropdownSelect
+            value={template.orientation || "portrait"}
+            onChange={(val) => {
+              setTemplate((prev) => ({ ...prev, orientation: val as any }));
+              setHasUnsavedChanges(true);
+            }}
+            options={[
+              { value: "portrait", label: "Portrait" },
+              { value: "landscape", label: "Landscape" },
             ]}
             className="w-28"
           />
@@ -311,8 +370,11 @@ export default function TemplateEditorStudio({
         </div>
 
         <div className="flex items-center gap-2.5">
+          {hasUnsavedChanges && !saveStatus && (
+            <span className="text-[11px] text-muted italic">Unsaved changes</span>
+          )}
           {saveStatus && (
-            <span className="text-[11px] text-terracotta font-medium animate-pulse">{saveStatus}</span>
+            <span className="text-[11px] text-terracotta font-medium">{saveStatus}</span>
           )}
           {pdfError && (
             <span className="text-[11px] text-red-500 font-medium truncate max-w-xs">{pdfError}</span>

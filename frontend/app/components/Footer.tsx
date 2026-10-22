@@ -12,9 +12,6 @@ export default function Footer() {
       </Link>
 
       <div className="flex items-center gap-6 text-xs text-muted">
-        <Link href="/privacy" className="hover:text-primary transition-colors">
-          Privacy
-        </Link>
         <Link href="/docs" className="hover:text-primary transition-colors">
           Documentation
         </Link>

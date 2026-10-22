@@ -115,7 +115,7 @@ export default function DocsPage() {
       </header>
 
       {/* main content grid */}
-      <div className="flex-1 w-full max-w-7xl mx-auto px-6 lg:px-12 py-10 grid grid-cols-1 lg:grid-cols-12 gap-10">
+      <div className="flex-1 w-full px-6 lg:px-12 py-10 grid grid-cols-1 lg:grid-cols-12 gap-10">
         {/* sticky sidebar navigation */}
         <aside className="lg:col-span-3">
           <div className="sticky top-24 space-y-6">
@@ -430,9 +430,6 @@ fs.writeFileSync('output.pdf', Buffer.from(pdfBuffer));`}
           <span className="font-semibold">DocEngine</span>
         </Link>
         <div className="flex items-center gap-6">
-          <Link href="/privacy" className="hover:text-primary transition-colors">
-            Privacy
-          </Link>
           {user ? (
             <Link href="/console" className="hover:text-primary transition-colors">
               Console

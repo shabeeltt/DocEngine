@@ -250,9 +250,6 @@ function UpdatePasswordContent() {
       <footer className="h-14 px-6 lg:px-12 flex items-center justify-between text-xs text-muted border-t border-theme bg-surface">
         <span>DocEngine Platform</span>
         <div className="flex items-center gap-4">
-          <Link href="/privacy" className="hover:text-primary transition-colors">
-            Privacy
-          </Link>
           <Link href="/docs" className="hover:text-primary transition-colors">
             Documentation
           </Link>

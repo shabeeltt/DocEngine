@@ -32,8 +32,10 @@ export default function TemplateList({
   const router = useRouter();
   const [templateToDelete, setTemplateToDelete] = useState<{ id: string; name: string } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
 
   const handleCopyId = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -43,6 +45,29 @@ export default function TemplateList({
       setTimeout(() => setCopiedId(null), 2000);
     } catch (err) {
       console.error("Failed to copy template ID:", err);
+    }
+  };
+
+  const handleDuplicate = async (template: TemplateRow, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setDuplicatingId(template.id);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.from("templates").insert({
+        user_id: userId,
+        name: `${template.name} (Copy)`,
+        description: template.description || "",
+        page_size: template.page_size,
+        orientation: template.orientation || "portrait",
+        schema_json: template.schema_json,
+      });
+
+      if (error) throw error;
+      router.refresh();
+    } catch (err: any) {
+      console.error("Failed to duplicate template:", err);
+    } finally {
+      setDuplicatingId(null);
     }
   };
 
@@ -83,11 +108,11 @@ export default function TemplateList({
 
   if (templates.length === 0) {
     return (
-      <div className="border border-dashed border-theme rounded-xl p-12 text-center bg-surface">
+      <div className="border border-dashed border-theme rounded-xl p-12 text-center bg-surface flex flex-col items-center justify-center">
         <h3 className="text-sm font-bold text-primary tracking-tight">
           No templates found
         </h3>
-        <p className="text-xs text-muted mt-1 max-w-sm mx-auto leading-normal">
+        <p className="text-xs text-muted mt-1 max-w-sm leading-normal">
           Get started by creating your first document template with dynamic variables and automated PDF rendering.
         </p>
         <button
@@ -100,9 +125,39 @@ export default function TemplateList({
     );
   }
 
+  const filteredTemplates = templates.filter((template) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      template.name.toLowerCase().includes(q) ||
+      (template.description && template.description.toLowerCase().includes(q))
+    );
+  });
+
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-      {templates.map((template) => {
+    <div className="space-y-4">
+      {/* template search filter bar */}
+      <div className="flex items-center justify-between gap-4">
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search templates by name or description..."
+          className="h-9 px-3 w-full max-w-sm text-xs bg-surface border border-theme rounded-lg text-primary placeholder:text-muted focus:outline-none focus:border-terracotta transition-colors shadow-xs"
+        />
+        <span className="text-xs text-muted font-medium shrink-0">
+          {filteredTemplates.length} of {templates.length} {templates.length === 1 ? "template" : "templates"}
+        </span>
+      </div>
+
+      {filteredTemplates.length === 0 && (
+        <div className="border border-dashed border-theme rounded-xl p-8 text-center bg-surface">
+          <p className="text-xs text-muted">No templates match &quot;{searchQuery}&quot;</p>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {filteredTemplates.map((template) => {
         const vars = extractVariables(template.schema_json?.sections);
         const sectionsCount = template.schema_json?.sections?.length || 0;
 
@@ -178,6 +233,15 @@ export default function TemplateList({
                 >
                   Run Batch
                 </Link>
+                <button
+                  type="button"
+                  onClick={(e) => handleDuplicate(template, e)}
+                  disabled={duplicatingId === template.id}
+                  className="px-2.5 py-1.5 border border-theme hover:border-terracotta/50 bg-surface-subtle font-medium text-[11px] text-muted hover:text-primary rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                  title="Duplicate this template"
+                >
+                  {duplicatingId === template.id ? "Duplicating..." : "Duplicate"}
+                </button>
               </div>
 
               <button
@@ -191,6 +255,7 @@ export default function TemplateList({
           </div>
         );
       })}
+      </div>
 
       <ConfirmationDialog
         isOpen={!!templateToDelete}
