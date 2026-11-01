@@ -7,21 +7,24 @@ import TemplateList, { TemplateRow } from "./TemplateList";
 import ApiKeyList from "./ApiKeyList";
 import CreateApiKeyModal from "./CreateApiKeyModal";
 import SecretKeyDisplayModal from "./SecretKeyDisplayModal";
+import GenerationLogList, { GenerationLogRow } from "./GenerationLogList";
 import { ApiKeyRow } from "../utils/apiKeyHelpers";
 
 interface ConsoleClientProps {
   initialTemplates: TemplateRow[];
   initialApiKeys: ApiKeyRow[];
+  initialLogs: GenerationLogRow[];
   userId: string;
 }
 
 export default function ConsoleClient({
   initialTemplates,
   initialApiKeys,
+  initialLogs,
   userId,
 }: ConsoleClientProps) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<"templates" | "api-keys">("templates");
+  const [activeTab, setActiveTab] = useState<"templates" | "api-keys" | "logs">("templates");
   const [isCreateTemplateOpen, setIsCreateTemplateOpen] = useState(false);
   const [isCreateKeyOpen, setIsCreateKeyOpen] = useState(false);
   const [newlyCreatedKey, setNewlyCreatedKey] = useState<{ rawKey: string; keyName: string } | null>(null);
@@ -57,6 +60,18 @@ export default function ConsoleClient({
           }`}
         >
           API Keys ({initialApiKeys.length})
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("logs")}
+          className={`px-4 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+            activeTab === "logs"
+              ? "border-terracotta text-primary bg-surface-subtle/50"
+              : "border-transparent text-muted hover:text-primary hover:border-theme"
+          }`}
+        >
+          Generation Logs ({initialLogs.length})
         </button>
       </div>
 
@@ -135,6 +150,24 @@ export default function ConsoleClient({
             keyName={newlyCreatedKey?.keyName || ""}
             onClose={() => setNewlyCreatedKey(null)}
           />
+        </div>
+      )}
+
+      {/* generation logs view */}
+      {activeTab === "logs" && (
+        <div>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+            <div>
+              <h1 className="text-xl font-bold tracking-tight text-primary">
+                Generation Logs & Audit
+              </h1>
+              <p className="text-xs text-muted mt-0.5 leading-normal">
+                Inspect real-time execution logs, latency metrics, and delivery statuses across REST API and batch runs.
+              </p>
+            </div>
+          </div>
+
+          <GenerationLogList logs={initialLogs} />
         </div>
       )}
     </div>

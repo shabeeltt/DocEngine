@@ -117,6 +117,7 @@ export default function ApiKeyList({
         <table className="w-full text-left text-xs border-collapse">
           <thead>
             <tr className="border-b border-theme bg-surface-subtle text-muted uppercase text-[10px] tracking-wider">
+              <th className="py-3 px-3 text-center w-12 font-mono">S.No</th>
               <th className="py-3 px-4 font-medium">Key Name</th>
               <th className="py-3 px-4 font-medium">Secret Token Snippet</th>
               <th className="py-3 px-4 font-medium">Created</th>
@@ -125,7 +126,7 @@ export default function ApiKeyList({
             </tr>
           </thead>
           <tbody className="divide-y divide-theme">
-            {apiKeys.map((key) => {
+            {apiKeys.map((key, idx) => {
               const createdDate = new Date(key.created_at).toLocaleDateString(undefined, {
                 year: "numeric",
                 month: "short",
@@ -141,6 +142,9 @@ export default function ApiKeyList({
 
               return (
                 <tr key={key.id} className="hover:bg-surface-subtle/40 transition-colors">
+                  <td className="py-3.5 px-3 text-center font-mono text-[11px] text-muted">
+                    {idx + 1}
+                  </td>
                   <td className="py-3.5 px-4">
                     <span className="font-semibold text-primary text-xs tracking-tight">
                       {key.name}

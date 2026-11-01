@@ -1,4 +1,5 @@
 import QRCode from "qrcode";
+import { generateBarcodeSvg } from "./barcodeGenerator";
 import {
   TemplateModel,
   HeaderConfig,
@@ -178,30 +179,44 @@ export async function compileTemplateToHtml(
         const cfg = section.config as CodeVerificationConfig;
         const rawPayload = interpolateRawText(cfg.value, data);
         const displayValue = interpolateText(cfg.value, data);
-        let qrDataUrl = "";
+        const isBarcode = cfg.codeType === "barcode";
+        let codeVisualHtml = "";
 
-        try {
-          qrDataUrl = await QRCode.toDataURL(rawPayload || "https://docengine.dev", {
-            width: 120,
-            margin: 1,
-            color: {
-              dark: primaryColor,
-              light: "#FFFFFF",
-            },
+        if (isBarcode) {
+          const barcodeSvg = generateBarcodeSvg(rawPayload || "DOC-2026", {
+            height: 48,
+            barColor: primaryColor,
+            showText: false,
           });
-        } catch (e) {
-          console.error("failed to generate qr code:", e);
+          codeVisualHtml = `<div style="flex-shrink: 0; min-width: 140px; max-width: 200px;">${barcodeSvg}</div>`;
+        } else {
+          let qrDataUrl = "";
+          try {
+            qrDataUrl = await QRCode.toDataURL(rawPayload || "https://docengine.dev", {
+              width: 120,
+              margin: 1,
+              color: {
+                dark: primaryColor,
+                light: "#FFFFFF",
+              },
+            });
+          } catch (e) {
+            console.error("failed to generate qr code:", e);
+          }
+          if (qrDataUrl) {
+            codeVisualHtml = `<img src="${qrDataUrl}" width="72" height="72" style="display: block; border-radius: 4px; border: 1px solid #DCDCDA; flex-shrink: 0;" alt="Verification QR" />`;
+          }
         }
 
         renderedSections.push(`
           <div style="display: flex; align-items: center; gap: 16px; padding: 14px 16px; border: 1px dashed #DCDCDA; border-radius: 8px; margin-bottom: 24px; background: #FDFDFD;">
-            ${qrDataUrl ? `<img src="${qrDataUrl}" width="72" height="72" style="display: block; border-radius: 4px; border: 1px solid #DCDCDA;" alt="Verification QR" />` : ""}
+            ${codeVisualHtml}
             <div>
               <div style="font-size: 11px; font-weight: 700; color: ${primaryColor}; text-transform: uppercase; letter-spacing: 0.04em;">
-                ${escapeHtml(cfg.label || "Authenticity Verification")}
+                ${escapeHtml(cfg.label || (isBarcode ? "Tracking & Serial Barcode" : "Authenticity Verification"))}
               </div>
               <div style="font-size: 11px; color: #526384; margin-top: 2px;">
-                ${escapeHtml(cfg.caption || "Scan to verify this document against secure database records.")}
+                ${escapeHtml(cfg.caption || (isBarcode ? "Code 128 standard machine-scannable barcode." : "Scan to verify this document against secure database records."))}
               </div>
               <div style="font-size: 10px; font-family: monospace; color: ${accentColor}; margin-top: 4px; word-break: break-all;">
                 ${displayValue}
@@ -226,6 +241,13 @@ export async function compileTemplateToHtml(
     }
   }
 
+  const fontCss =
+    template.fontFamily === "serif"
+      ? 'Georgia, Cambria, "Times New Roman", Times, serif'
+      : template.fontFamily === "mono"
+      ? 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace'
+      : '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
   return `
     <!DOCTYPE html>
     <html lang="en">
@@ -243,7 +265,7 @@ export async function compileTemplateToHtml(
           padding: 0;
         }
         body {
-          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+          font-family: ${fontCss};
           background-color: #FFFFFF;
           color: ${primaryColor};
           -webkit-print-color-adjust: exact;

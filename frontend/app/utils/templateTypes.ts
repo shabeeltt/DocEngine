@@ -82,6 +82,7 @@ export interface TemplateModel {
   description?: string;
   pageSize: PageSize;
   orientation: Orientation;
+  fontFamily?: "sans" | "serif" | "mono";
   primaryColor?: string;
   accentColor?: string;
   sections: TemplateSection[];

@@ -4,6 +4,7 @@ import { createClient } from "../utils/supabase/server";
 import ConsoleHeader from "./ConsoleHeader";
 import ConsoleClient from "./ConsoleClient";
 import { TemplateRow } from "./TemplateList";
+import { GenerationLogRow } from "./GenerationLogList";
 
 export default async function ConsoleContent() {
   await connection();
@@ -29,6 +30,24 @@ export default async function ConsoleContent() {
     .select("id, user_id, name, key_prefix, created_at, last_used_at")
     .order("created_at", { ascending: false });
 
+  // fetch recent generation logs for current user
+  const { data: logsData } = await supabase
+    .from("generation_logs")
+    .select("id, user_id, template_id, source, status, duration_ms, created_at")
+    .order("created_at", { ascending: false })
+    .limit(50);
+
+  // map template names for quick lookup
+  const templateMap = new Map<string, string>();
+  ((templates as TemplateRow[]) || []).forEach((t) => {
+    templateMap.set(t.id, t.name);
+  });
+
+  const formattedLogs: GenerationLogRow[] = ((logsData as any[]) || []).map((l) => ({
+    ...l,
+    template_name: l.template_id ? templateMap.get(l.template_id) || null : null,
+  }));
+
   return (
     <div className="min-h-screen bg-page flex flex-col font-sans">
       <ConsoleHeader
@@ -39,6 +58,7 @@ export default async function ConsoleContent() {
         <ConsoleClient
           initialTemplates={(templates as TemplateRow[]) || []}
           initialApiKeys={(apiKeys as any[]) || []}
+          initialLogs={formattedLogs}
           userId={user.id}
         />
       </main>

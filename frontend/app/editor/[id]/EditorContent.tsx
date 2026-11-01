@@ -39,8 +39,9 @@ export default async function EditorContent({ paramsPromise }: EditorContentProp
     description: templateRecord.description || "",
     pageSize: templateRecord.page_size || "A4",
     orientation: templateRecord.orientation || "portrait",
-    primaryColor: "#2A3B5F",
-    accentColor: "#D98F56",
+    fontFamily: templateRecord.schema_json?.fontFamily || "sans",
+    primaryColor: templateRecord.schema_json?.primaryColor || "#2A3B5F",
+    accentColor: templateRecord.schema_json?.accentColor || "#D98F56",
     sections: templateRecord.schema_json?.sections || [],
     sampleData: templateRecord.sample_data || {},
   };

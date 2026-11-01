@@ -99,8 +99,9 @@ export async function POST(req: NextRequest) {
         name: tplRecord.name,
         pageSize: tplRecord.page_size || "A4",
         orientation: tplRecord.orientation || "portrait",
-        primaryColor: "#2A3B5F",
-        accentColor: "#D98F56",
+        fontFamily: tplRecord.schema_json?.fontFamily || "sans",
+        primaryColor: tplRecord.schema_json?.primaryColor || "#2A3B5F",
+        accentColor: tplRecord.schema_json?.accentColor || "#D98F56",
         sections: tplRecord.schema_json?.sections || [],
         sampleData: tplRecord.sample_data || {},
       };
