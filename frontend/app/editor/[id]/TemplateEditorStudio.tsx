@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import Link from "next/link";
+import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
 import QRCode from "qrcode";
 import { createClient } from "../../utils/supabase/client";
 import CustomDropdownSelect from "../../components/CustomDropdownSelect";
@@ -31,6 +31,21 @@ export default function TemplateEditorStudio({
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [template, setTemplate] = useState<TemplateModel & { id: string }>(initialTemplate);
   const [description, setDescription] = useState(initialTemplate.description || "");
+  const [isNavigating, startNavigationTransition] = useTransition();
+  const [navTarget, setNavTarget] = useState<string | null>(null);
+
+  const handleNav = (target: string, path: string) => {
+    if (hasUnsavedChanges) {
+      const confirmLeave = window.confirm(
+        "You have unsaved changes to this template. Are you sure you want to leave without saving?"
+      );
+      if (!confirmLeave) return;
+    }
+    setNavTarget(target);
+    startNavigationTransition(() => {
+      router.push(path);
+    });
+  };
 
   const handleBack = () => {
     if (hasUnsavedChanges) {
@@ -39,11 +54,14 @@ export default function TemplateEditorStudio({
       );
       if (!confirmLeave) return;
     }
-    if (typeof window !== "undefined" && window.history.length > 1) {
-      router.back();
-    } else {
-      router.push("/console");
-    }
+    setNavTarget("back");
+    startNavigationTransition(() => {
+      if (typeof window !== "undefined" && window.history.length > 1) {
+        router.back();
+      } else {
+        router.push("/console");
+      }
+    });
   };
 
   // protect from accidental tab close or page reload when unsaved changes exist
@@ -285,19 +303,29 @@ export default function TemplateEditorStudio({
           <button
             type="button"
             onClick={handleBack}
-            className="px-2.5 py-1.5 border border-theme bg-surface-subtle hover:bg-surface hover:border-terracotta/50 text-primary rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs shrink-0"
+            onMouseEnter={() => router.prefetch("/console")}
+            disabled={isNavigating}
+            className={`px-2.5 py-1.5 border font-semibold text-xs rounded-lg transition-all duration-200 flex items-center gap-1.5 cursor-pointer disabled:cursor-wait shadow-xs shrink-0 ${
+              isNavigating && navTarget === "back"
+                ? "border-theme bg-surface text-muted"
+                : "border-theme bg-surface-subtle hover:bg-surface hover:border-terracotta/50 text-primary"
+            }`}
             title="Go back"
           >
-            <svg
-              className="w-3.5 h-3.5 text-muted transition-colors"
-              fill="none"
-              viewBox="0 0 24 24"
-              strokeWidth="2.5"
-              stroke="currentColor"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
-            </svg>
-            <span>Back</span>
+            {isNavigating && navTarget === "back" ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-muted" />
+            ) : (
+              <svg
+                className="w-3.5 h-3.5 text-muted transition-colors"
+                fill="none"
+                viewBox="0 0 24 24"
+                strokeWidth="2.5"
+                stroke="currentColor"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+              </svg>
+            )}
+            <span>{isNavigating && navTarget === "back" ? "Returning..." : "Back"}</span>
           </button>
           <div className="h-4 w-[1px] bg-theme" />
           <input
@@ -379,6 +407,27 @@ export default function TemplateEditorStudio({
           {pdfError && (
             <span className="text-[11px] text-red-500 font-medium truncate max-w-xs">{pdfError}</span>
           )}
+          <button
+            type="button"
+            onClick={() => handleNav("batch", `/batch/${template.id}`)}
+            onMouseEnter={() => router.prefetch(`/batch/${template.id}`)}
+            disabled={isNavigating}
+            className={`px-3 py-1.5 text-xs font-semibold border rounded-md transition-all duration-200 cursor-pointer disabled:cursor-wait shadow-xs flex items-center gap-1.5 ${
+              isNavigating && navTarget === "batch"
+                ? "border-terracotta bg-surface text-terracotta ring-1 ring-terracotta/30"
+                : "border-theme bg-surface-subtle hover:border-terracotta/50 text-primary"
+            }`}
+            title="Open spreadsheet batch generator for this template"
+          >
+            {isNavigating && navTarget === "batch" ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-terracotta" />
+                <span>Opening Batch...</span>
+              </>
+            ) : (
+              <span>Run Batch</span>
+            )}
+          </button>
           <button
             onClick={handleSave}
             disabled={isSaving}

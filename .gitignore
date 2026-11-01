@@ -35,3 +35,4 @@ Thumbs.db
 # Local Notes
 AGENTS.md
 plans.txt
+*.tsbuildinfo

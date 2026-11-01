@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
 import { createClient } from "../utils/supabase/client";
 import { DEFAULT_INVOICE_TEMPLATE, TemplateModel } from "../utils/templateTypes";
 
@@ -21,6 +22,7 @@ export default function CreateTemplateModal({
   const [preset, setPreset] = useState<"invoice" | "blank">("invoice");
   const [pageSize, setPageSize] = useState<"A4" | "Letter">("A4");
   const [loading, setLoading] = useState(false);
+  const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
   // dismiss on escape key
@@ -96,12 +98,12 @@ export default function CreateTemplateModal({
         return;
       }
 
-      setLoading(false);
-      onClose();
-      router.refresh();
-      if (data?.id) {
-        router.push(`/editor/${data.id}`);
-      }
+      startTransition(() => {
+        router.refresh();
+        if (data?.id) {
+          router.push(`/editor/${data.id}`);
+        }
+      });
     } catch (err: any) {
       setError(err.message || "Failed to create template.");
       setLoading(false);
@@ -205,16 +207,24 @@ export default function CreateTemplateModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 text-xs font-medium text-muted hover:text-primary transition-colors cursor-pointer"
+              disabled={loading || isPending}
+              className="px-3 py-1.5 text-xs font-medium text-muted hover:text-primary transition-colors cursor-pointer disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={loading}
-              className="px-4 py-1.5 bg-nav-btn font-semibold text-xs rounded-md transition-colors cursor-pointer disabled:opacity-50 shadow-sm"
+              disabled={loading || isPending}
+              className="px-4 py-1.5 bg-nav-btn font-semibold text-xs rounded-md transition-all duration-200 cursor-pointer disabled:opacity-85 disabled:cursor-wait shadow-sm flex items-center gap-1.5"
             >
-              {loading ? "Creating..." : "Create Template"}
+              {loading || isPending ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Creating & Opening...</span>
+                </>
+              ) : (
+                <span>Create Template</span>
+              )}
             </button>
           </div>
         </form>

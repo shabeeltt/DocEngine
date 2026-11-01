@@ -1,9 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Copy, Check } from "lucide-react";
+import { Copy, Check, Loader2 } from "lucide-react";
 import { createClient } from "../utils/supabase/client";
 import ConfirmationDialog from "../components/ConfirmationDialog";
 
@@ -36,6 +35,21 @@ export default function TemplateList({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [isNavigating, startTransition] = useTransition();
+  const [navigatingKey, setNavigatingKey] = useState<string | null>(null);
+
+  const handleNavigate = (key: string, path: string) => {
+    setNavigatingKey(key);
+    startTransition(() => {
+      router.push(path);
+    });
+  };
+
+  const handlePrefetch = (path: string) => {
+    try {
+      router.prefetch(path);
+    } catch (_) {}
+  };
 
   const handleCopyId = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -221,18 +235,48 @@ export default function TemplateList({
 
             <div className="mt-6 pt-3 border-t border-theme flex items-center justify-between text-xs">
               <div className="flex items-center gap-2">
-                <Link
-                  href={`/editor/${template.id}`}
-                  className="px-3 py-1.5 bg-nav-btn font-semibold text-[11px] rounded-lg transition-colors shadow-xs"
+                <button
+                  type="button"
+                  onClick={() => handleNavigate(`${template.id}:editor`, `/editor/${template.id}`)}
+                  onMouseEnter={() => handlePrefetch(`/editor/${template.id}`)}
+                  disabled={isNavigating}
+                  className={`px-3 py-1.5 font-semibold text-[11px] rounded-lg transition-all duration-200 shadow-xs flex items-center gap-1.5 cursor-pointer disabled:cursor-wait ${
+                    isNavigating && navigatingKey === `${template.id}:editor`
+                      ? "bg-nav-btn opacity-85 ring-1 ring-terracotta/40"
+                      : "bg-nav-btn hover:opacity-95"
+                  }`}
+                  title="Open template visual designer"
                 >
-                  Edit Designer
-                </Link>
-                <Link
-                  href={`/batch/${template.id}`}
-                  className="px-2.5 py-1.5 border border-theme hover:border-terracotta/50 bg-surface-subtle font-medium text-[11px] text-primary rounded-lg transition-colors"
+                  {isNavigating && navigatingKey === `${template.id}:editor` ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-white" />
+                      <span>Opening Designer...</span>
+                    </>
+                  ) : (
+                    <span>Edit Designer</span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleNavigate(`${template.id}:batch`, `/batch/${template.id}`)}
+                  onMouseEnter={() => handlePrefetch(`/batch/${template.id}`)}
+                  disabled={isNavigating}
+                  className={`px-2.5 py-1.5 border font-medium text-[11px] rounded-lg transition-all duration-200 flex items-center gap-1.5 shadow-xs cursor-pointer disabled:cursor-wait ${
+                    isNavigating && navigatingKey === `${template.id}:batch`
+                      ? "border-terracotta bg-surface text-terracotta ring-1 ring-terracotta/30"
+                      : "border-theme hover:border-terracotta/50 bg-surface-subtle text-primary hover:bg-surface"
+                  }`}
+                  title="Open spreadsheet batch generator"
                 >
-                  Run Batch
-                </Link>
+                  {isNavigating && navigatingKey === `${template.id}:batch` ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-terracotta shrink-0" />
+                      <span>Opening Batch...</span>
+                    </>
+                  ) : (
+                    <span>Run Batch</span>
+                  )}
+                </button>
                 <button
                   type="button"
                   onClick={(e) => handleDuplicate(template, e)}

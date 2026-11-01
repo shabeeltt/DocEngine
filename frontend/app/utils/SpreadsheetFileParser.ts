@@ -189,9 +189,24 @@ export async function downloadBatchZipArchive(
   zipFilename: string = "rendered-documents.zip"
 ): Promise<void> {
   const zip = new JSZip();
+  const seenFilenames = new Map<string, number>();
 
-  items.forEach((item) => {
-    zip.file(item.filename, item.blob);
+  items.forEach((item, idx) => {
+    let finalFilename = item.filename;
+    const count = seenFilenames.get(finalFilename) || 0;
+    seenFilenames.set(finalFilename, count + 1);
+
+    // deduplicate file name collisions so files in the zip do not overwrite each other
+    if (count > 0) {
+      const dotIndex = finalFilename.lastIndexOf(".");
+      if (dotIndex !== -1) {
+        finalFilename = `${finalFilename.substring(0, dotIndex)}-${idx + 1}${finalFilename.substring(dotIndex)}`;
+      } else {
+        finalFilename = `${finalFilename}-${idx + 1}`;
+      }
+    }
+
+    zip.file(finalFilename, item.blob);
   });
 
   const zipBlob = await zip.generateAsync({ type: "blob" });

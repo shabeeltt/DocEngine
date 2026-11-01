@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useMemo, useRef, useEffect } from "react";
-import Link from "next/link";
+import { useState, useMemo, useRef, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { TemplateModel } from "../../utils/templateTypes";
 import { extractTemplateVariables } from "../../utils/templateCompiler";
@@ -42,11 +41,14 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
   const router = useRouter();
 
   const handleBack = () => {
-    if (typeof window !== "undefined" && window.history.length > 1) {
-      router.back();
-    } else {
-      router.push("/console");
-    }
+    setNavTarget("back");
+    startNavigationTransition(() => {
+      if (typeof window !== "undefined" && window.history.length > 1) {
+        router.back();
+      } else {
+        router.push("/console");
+      }
+    });
   };
 
   const variables = useMemo(() => {
@@ -58,6 +60,16 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
     const baseSample = template.sampleData || {};
     return [1, 2, 3].map((rowNum) => {
       const rowData: Record<string, any> = { ...baseSample };
+      if (variables.length === 0) {
+        // if template has no variables, make sure sample row identifiers are varied
+        Object.keys(rowData).forEach((key) => {
+          if (rowNum > 1 && typeof rowData[key] === "string" && /\d+/.test(rowData[key])) {
+            rowData[key] = rowData[key].replace(/\d+/, (m: string) =>
+              String(parseInt(m, 10) + rowNum - 1)
+            );
+          }
+        });
+      }
       variables.forEach((variable) => {
         if (rowData[variable] !== undefined && rowData[variable] !== "") {
           if (rowNum > 1 && typeof rowData[variable] === "string" && /\d+/.test(rowData[variable])) {
@@ -105,6 +117,15 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
   const [isPackagingZip, setIsPackagingZip] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
   const [activeApiView, setActiveApiView] = useState(false);
+  const [isNavigating, startNavigationTransition] = useTransition();
+  const [navTarget, setNavTarget] = useState<string | null>(null);
+
+  const handleNav = (target: string, path: string) => {
+    setNavTarget(target);
+    startNavigationTransition(() => {
+      router.push(path);
+    });
+  };
 
   const cancelBatchRef = useRef(false);
   const createdUrlsRef = useRef<string[]>([]);
@@ -319,12 +340,22 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
 
     setIsPackagingZip(true);
     try {
+      const usedFilenames = new Map<string, number>();
       const zipItems = readyItems.map((rec, idx) => {
         const docIdentifier = rec.data.invoice_no || rec.data.id || `${idx + 1}`;
         const safeDocId = String(docIdentifier).replace(/[^a-zA-Z0-9_-]/g, "_");
         const safeName = template.name.toLowerCase().replace(/[^a-z0-9]/g, "-");
+        
+        let candidateName = `${safeName}-${safeDocId}.pdf`;
+        const count = usedFilenames.get(candidateName) || 0;
+        usedFilenames.set(candidateName, count + 1);
+
+        if (count > 0) {
+          candidateName = `${safeName}-${safeDocId}-${idx + 1}.pdf`;
+        }
+
         return {
-          filename: `${safeName}-${safeDocId}.pdf`,
+          filename: candidateName,
           blob: rec.blob!,
         };
       });
@@ -348,19 +379,29 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
           <button
             type="button"
             onClick={handleBack}
-            className="px-2.5 py-1.5 border border-theme bg-surface-subtle hover:bg-surface hover:border-terracotta/50 text-primary rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs shrink-0"
+            onMouseEnter={() => router.prefetch("/console")}
+            disabled={isNavigating}
+            className={`px-2.5 py-1.5 border font-semibold text-xs rounded-lg transition-all duration-200 flex items-center gap-1.5 cursor-pointer disabled:cursor-wait shadow-xs shrink-0 ${
+              isNavigating && navTarget === "back"
+                ? "border-theme bg-surface text-muted"
+                : "border-theme bg-surface-subtle hover:bg-surface hover:border-terracotta/50 text-primary"
+            }`}
             title="Go back"
           >
-            <svg
-              className="w-3.5 h-3.5 text-muted transition-colors"
-              fill="none"
-              viewBox="0 0 24 24"
-              strokeWidth="2.5"
-              stroke="currentColor"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
-            </svg>
-            <span>Back</span>
+            {isNavigating && navTarget === "back" ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-muted" />
+            ) : (
+              <svg
+                className="w-3.5 h-3.5 text-muted transition-colors"
+                fill="none"
+                viewBox="0 0 24 24"
+                strokeWidth="2.5"
+                stroke="currentColor"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+              </svg>
+            )}
+            <span>{isNavigating && navTarget === "back" ? "Returning..." : "Back"}</span>
           </button>
           <div className="h-4 w-[1px] bg-theme" />
           <h1 className="font-bold text-sm tracking-tight text-primary flex items-center gap-2">
@@ -378,12 +419,26 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
           >
             {activeApiView ? "Hide API Info" : "Developer REST API"}
           </button>
-          <Link
-            href={`/editor/${template.id}`}
-            className="px-3 py-1.5 border border-theme hover:border-terracotta/40 bg-surface-subtle font-medium text-xs rounded-lg transition-colors"
+          <button
+            type="button"
+            onClick={() => handleNav("designer", `/editor/${template.id}`)}
+            onMouseEnter={() => router.prefetch(`/editor/${template.id}`)}
+            disabled={isNavigating}
+            className={`px-3 py-1.5 border font-medium text-xs rounded-lg transition-all duration-200 flex items-center gap-1.5 cursor-pointer disabled:cursor-wait shadow-xs ${
+              isNavigating && navTarget === "designer"
+                ? "border-terracotta bg-surface text-terracotta ring-1 ring-terracotta/30"
+                : "border-theme hover:border-terracotta/40 bg-surface-subtle text-primary"
+            }`}
           >
-            Open Designer
-          </Link>
+            {isNavigating && navTarget === "designer" ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-terracotta" />
+                <span>Opening Designer...</span>
+              </>
+            ) : (
+              <span>Open Designer</span>
+            )}
+          </button>
         </div>
       </header>
 
