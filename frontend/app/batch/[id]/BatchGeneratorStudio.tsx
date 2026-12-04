@@ -826,7 +826,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                           </span>
                         )}
                         {rec.status === "ready" && (
-                          <span className="text-[10px] font-medium px-2 py-0.5 rounded bg-green-500/10 border border-green-500/30 text-green-600 font-semibold flex items-center gap-1 w-fit">
+                          <span className="text-[10px] px-2 py-0.5 rounded bg-green-500/10 border border-green-500/30 text-green-600 font-semibold flex items-center gap-1 w-fit">
                             <span>Ready</span>
                           </span>
                         )}
