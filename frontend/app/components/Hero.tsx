@@ -1,4 +1,3 @@
-import Link from "next/link";
 import Logo from "./Logo";
 import HeroCallToAction from "./HeroCallToAction";
 
@@ -26,13 +25,13 @@ export default function Hero() {
             <div className="p-4 border border-theme bg-surface-subtle rounded-xl">
               <div className="text-xs font-bold text-primary">Spreadsheet Batching</div>
               <p className="text-[11px] text-muted mt-1 leading-normal">
-                Upload Excel or CSV to instantly generate hundreds of customized documents.
+                Upload Excel or CSV and get one PDF per row, zipped.
               </p>
             </div>
             <div className="p-4 border border-theme bg-surface-subtle rounded-xl">
               <div className="text-xs font-bold text-primary">Developer REST API</div>
               <p className="text-[11px] text-muted mt-1 leading-normal">
-                Trigger programmatic PDF generation with JSON variables from any application.
+                Send JSON with an API key and get a PDF back.
               </p>
             </div>
           </div>
@@ -99,7 +98,7 @@ export default function Hero() {
                   <div className="p-3.5 border border-theme bg-surface-subtle rounded-xl text-[11px]">
                     <div className="font-semibold text-primary">No-Code Batch Export</div>
                     <div className="text-[10px] text-muted mt-0.5">
-                      Spreadsheet mapped to 42 records
+                      Spreadsheet with 42 rows
                     </div>
                     <button
                       type="button"
@@ -113,10 +112,10 @@ export default function Hero() {
                   <div className="p-3.5 border border-theme bg-surface-subtle rounded-xl text-[11px]">
                     <div className="font-semibold text-primary">Developer REST API</div>
                     <div className="text-[10px] text-muted mt-0.5">
-                      Endpoint: /api/v1/generate
+                      Authenticated with an API key
                     </div>
                     <div className="mt-3 font-mono text-[10px] text-muted bg-surface p-2 border border-subtle rounded-lg truncate">
-                      {`POST /templates/invoice/pdf`}
+                      {`POST /api/generate-pdf`}
                     </div>
                   </div>
                 </div>

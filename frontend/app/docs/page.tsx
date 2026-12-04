@@ -6,11 +6,22 @@ import Logo from "../components/Logo";
 import ThemeToggle from "../components/ThemeToggle";
 import CodeSnippetBlock from "../components/CodeSnippetBlock";
 import { createClient } from "../utils/supabase/client";
+import type { User } from "@supabase/supabase-js";
 
-// interactive documentation & developer api reference
+// sidebar entries, in page order
+const DOC_SECTIONS = [
+  { id: "overview", label: "Overview" },
+  { id: "variables", label: "Variables" },
+  { id: "sections", label: "Template sections" },
+  { id: "spreadsheet-batching", label: "Spreadsheet batch" },
+  { id: "rest-api", label: "REST API" },
+  { id: "code-examples", label: "Examples" },
+];
+
+// documentation and api reference
 export default function DocsPage() {
   const [activeSection, setActiveSection] = useState("overview");
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<User | null>(null);
 
   useEffect(() => {
     const supabase = createClient();
@@ -31,14 +42,7 @@ export default function DocsPage() {
 
   // automatically update active section on scroll
   useEffect(() => {
-    const sectionIds = [
-      "overview",
-      "variables",
-      "dynamic-codes",
-      "spreadsheet-batching",
-      "rest-api",
-      "code-examples",
-    ];
+    const sectionIds = DOC_SECTIONS.map((s) => s.id);
 
     const handleScroll = () => {
       const scrollPosition = window.scrollY + 160;
@@ -118,307 +122,241 @@ export default function DocsPage() {
       <div className="flex-1 w-full px-6 lg:px-12 py-10 grid grid-cols-1 lg:grid-cols-12 gap-10">
         {/* sticky sidebar navigation */}
         <aside className="lg:col-span-3">
-          <div className="sticky top-24 space-y-6">
-            <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-muted mb-2.5">
-                Getting Started
-              </div>
-              <ul className="space-y-1 text-xs">
-                <li>
-                  <button
-                    onClick={() => scrollTo("overview")}
-                    className={`w-full text-left px-3 py-2 rounded-lg transition-colors cursor-pointer ${
-                      activeSection === "overview"
-                        ? "bg-surface-subtle font-semibold text-primary border border-theme"
-                        : "text-muted hover:text-primary"
-                    }`}
-                  >
-                    Platform Overview
-                  </button>
-                </li>
-                <li>
-                  <button
-                    onClick={() => scrollTo("variables")}
-                    className={`w-full text-left px-3 py-2 rounded-lg transition-colors cursor-pointer ${
-                      activeSection === "variables"
-                        ? "bg-surface-subtle font-semibold text-primary border border-theme"
-                        : "text-muted hover:text-primary"
-                    }`}
-                  >
-                    Variable Interpolation
-                  </button>
-                </li>
-                <li>
-                  <button
-                    onClick={() => scrollTo("dynamic-codes")}
-                    className={`w-full text-left px-3 py-2 rounded-lg transition-colors cursor-pointer ${
-                      activeSection === "dynamic-codes"
-                        ? "bg-surface-subtle font-semibold text-primary border border-theme"
-                        : "text-muted hover:text-primary"
-                    }`}
-                  >
-                    QR &amp; Barcode Engine
-                  </button>
-                </li>
-              </ul>
-            </div>
-
-            <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-muted mb-2.5">
-                Delivery Modes
-              </div>
-              <ul className="space-y-1 text-xs">
-                <li>
-                  <button
-                    onClick={() => scrollTo("spreadsheet-batching")}
-                    className={`w-full text-left px-3 py-2 rounded-lg transition-colors cursor-pointer ${
-                      activeSection === "spreadsheet-batching"
-                        ? "bg-surface-subtle font-semibold text-primary border border-theme"
-                        : "text-muted hover:text-primary"
-                    }`}
-                  >
-                    Spreadsheet Batching
-                  </button>
-                </li>
-                <li>
-                  <button
-                    onClick={() => scrollTo("rest-api")}
-                    className={`w-full text-left px-3 py-2 rounded-lg transition-colors cursor-pointer ${
-                      activeSection === "rest-api"
-                        ? "bg-surface-subtle font-semibold text-primary border border-theme"
-                        : "text-muted hover:text-primary"
-                    }`}
-                  >
-                    REST API Reference
-                  </button>
-                </li>
-                <li>
-                  <button
-                    onClick={() => scrollTo("code-examples")}
-                    className={`w-full text-left px-3 py-2 rounded-lg transition-colors cursor-pointer ${
-                      activeSection === "code-examples"
-                        ? "bg-surface-subtle font-semibold text-primary border border-theme"
-                        : "text-muted hover:text-primary"
-                    }`}
-                  >
-                    Code Snippets
-                  </button>
-                </li>
-              </ul>
-            </div>
-          </div>
+          <nav className="sticky top-24 space-y-1 text-xs">
+            {DOC_SECTIONS.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => scrollTo(s.id)}
+                className={`w-full text-left px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                  activeSection === s.id
+                    ? "bg-surface-subtle font-semibold text-primary border border-theme"
+                    : "text-muted hover:text-primary border border-transparent"
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </nav>
         </aside>
 
         {/* main doc body */}
-        <main className="lg:col-span-9 space-y-16">
-          {/* section: overview */}
-          <section id="overview" className="scroll-mt-24 space-y-4">
-            <h1 className="text-3xl font-bold tracking-tight text-primary">
-              DocEngine Documentation
-            </h1>
-            <p className="text-sm text-muted leading-relaxed max-w-3xl">
-              DocEngine provides a unified workflow for visual document template design and automated PDF generation. Create standard templates once with dynamic variable slots, then render documents either in bulk via spreadsheet upload or programmatically using our high-speed developer API.
-            </p>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4">
-              <div className="p-5 border border-theme bg-surface rounded-xl">
-                <div className="text-xs font-bold text-primary">No-Code Batch Mode</div>
-                <p className="text-xs text-muted mt-1.5 leading-relaxed">
-                  Operations teams can upload standard Excel (.xlsx) or CSV files. Column headers match template variables automatically, rendering a zipped archive of publication-ready PDFs.
-                </p>
-              </div>
-              <div className="p-5 border border-theme bg-surface rounded-xl">
-                <div className="text-xs font-bold text-primary">Developer REST API</div>
-                <p className="text-xs text-muted mt-1.5 leading-relaxed">
-                  Engineering teams trigger on-demand generation with a single HTTP POST request. Built on an isolated persistent Puppeteer rendering engine to prevent serverless timeouts.
-                </p>
-              </div>
-            </div>
-          </section>
-
-          {/* section: variable interpolation */}
-          <section id="variables" className="scroll-mt-24 space-y-4">
-            <h2 className="text-2xl font-bold tracking-tight text-primary">
-              Variable Interpolation
-            </h2>
+        <main className="lg:col-span-9 space-y-12 max-w-3xl">
+          <section id="overview" className="scroll-mt-24 space-y-3">
+            <h1 className="text-2xl font-bold tracking-tight text-primary">Documentation</h1>
             <p className="text-sm text-muted leading-relaxed">
-              Templates support flexible variable placeholders. You can use explicit named keys or indexed numbers similar to messaging template standards:
+              DocEngine turns a template plus a set of values into a PDF. You build the template in the
+              editor from sections (header, info grid, item table, QR or barcode, notes, footer) and mark the
+              parts that change with variables. Then you fill it in one of two ways:
             </p>
-
-            <div className="border border-theme bg-surface rounded-xl p-5 space-y-3 font-mono text-xs">
-              <div className="text-muted">// named placeholders</div>
-              <div className="text-primary bg-surface-subtle p-3 rounded-lg border border-theme">
-                &quot;Invoice for &#123;&#123;client_name&#125;&#125; issued on &#123;&#123;issue_date&#125;&#125; for &#123;&#123;total_amount&#125;&#125;&quot;
-              </div>
-
-              <div className="text-muted pt-2">// indexed placeholders</div>
-              <div className="text-primary bg-surface-subtle p-3 rounded-lg border border-theme">
-                &quot;Package &#123;&#123;1&#125;&#125; shipped to &#123;&#123;2&#125;&#125; via &#123;&#123;3&#125;&#125;&quot;
-              </div>
-            </div>
-
+            <ul className="text-sm text-muted leading-relaxed list-disc pl-5 space-y-1">
+              <li>
+                <span className="text-primary font-medium">Spreadsheet batch</span> in the console: upload
+                Excel or CSV, one PDF per row, download them as a zip.
+              </li>
+              <li>
+                <span className="text-primary font-medium">REST API</span>: send JSON with an API key and get
+                one PDF back.
+              </li>
+            </ul>
             <p className="text-xs text-muted leading-relaxed">
-              When passing data via JSON, named keys map directly to top-level object fields, while indexed variables map to a 1-indexed array or string map.
+              Rendering runs in a separate Node worker with headless Chrome (Puppeteer), so long renders do not
+              hit serverless time limits.
             </p>
           </section>
 
-          {/* section: dynamic codes */}
-          <section id="dynamic-codes" className="scroll-mt-24 space-y-4">
-            <h2 className="text-2xl font-bold tracking-tight text-primary">
-              Automated QR &amp; Barcode Engine
-            </h2>
+          <section id="variables" className="scroll-mt-24 space-y-3">
+            <h2 className="text-lg font-bold tracking-tight text-primary">Variables</h2>
             <p className="text-sm text-muted leading-relaxed">
-              You do not need to generate and upload image assets for barcodes or verification codes. Simply use built-in code directives inside your template, and DocEngine renders vector-sharp graphics at PDF print resolution:
+              Write a variable as a name in double braces. Names can use letters, numbers, underscores and
+              dashes, so both named and numbered styles work:
             </p>
-
-            <div className="border border-theme bg-surface rounded-xl p-5 space-y-3 font-mono text-xs">
-              <div className="text-muted">// dynamic qr code (renders url or string payload)</div>
-              <div className="text-primary bg-surface-subtle p-3 rounded-lg border border-theme">
-                &#123;&#123;@qr:payment_url&#125;&#125;
-              </div>
-
-              <div className="text-muted pt-2">// standard barcode (Code128, EAN, or UPC)</div>
-              <div className="text-primary bg-surface-subtle p-3 rounded-lg border border-theme">
-                &#123;&#123;@barcode:tracking_id&#125;&#125;
-              </div>
-            </div>
+            <CodeSnippetBlock
+              title="Template text"
+              language="text"
+              code={`Invoice {{invoice_no}} for {{customer_name}}
+Package {{1}} shipped to {{2}}`}
+            />
+            <CodeSnippetBlock
+              title="Matching data"
+              language="json"
+              code={`{
+  "invoice_no": "INV-1001",
+  "customer_name": "Acme Corp",
+  "1": "PKG-77",
+  "2": "Berlin"
+}`}
+            />
+            <ul className="text-xs text-muted leading-relaxed list-disc pl-5 space-y-1">
+              <li>Numbered variables are plain keys, so <span className="font-mono">{"{{1}}"}</span> reads <span className="font-mono">data[&quot;1&quot;]</span>.</li>
+              <li>A variable with no value is left in the PDF as written, which makes missing data easy to spot.</li>
+              <li>All values are HTML-escaped before rendering.</li>
+            </ul>
           </section>
 
-          {/* section: spreadsheet batching */}
-          <section id="spreadsheet-batching" className="scroll-mt-24 space-y-4">
-            <h2 className="text-2xl font-bold tracking-tight text-primary">
-              Spreadsheet Batch Generation
-            </h2>
-            <p className="text-sm text-muted leading-relaxed">
-              To batch-render documents without writing code, upload an Excel (.xlsx) or CSV file in the dashboard:
-            </p>
-
+          <section id="sections" className="scroll-mt-24 space-y-3">
+            <h2 className="text-lg font-bold tracking-tight text-primary">Template sections</h2>
             <div className="border border-theme bg-surface rounded-xl overflow-hidden text-xs">
               <table className="w-full text-left">
-                <thead className="bg-surface-subtle border-b border-theme text-muted font-semibold">
+                <tbody className="divide-y divide-theme">
+                  {[
+                    ["Header", "Company name, document title, tagline and an optional logo (https link)."],
+                    ["Info grid", "Label and value pairs in 2 to 4 columns."],
+                    ["Item table", "Rows from an array in your data, for example data.items. Optional total line."],
+                    ["QR code / barcode", "QR code or Code 128 barcode built from text or a variable."],
+                    ["Notes", "A heading and a block of text."],
+                    ["Footer", "Closing notes, small print, and optional page numbers on every page."],
+                  ].map(([name, text]) => (
+                    <tr key={name}>
+                      <td className="px-4 py-2 font-semibold text-primary w-40 align-top">{name}</td>
+                      <td className="px-4 py-2 text-muted">{text}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-muted leading-relaxed">
+              Totals are not calculated for you. Pass the total as a variable, for example{" "}
+              <span className="font-mono">{"{{grand_total}}"}</span>.
+            </p>
+          </section>
+
+          <section id="spreadsheet-batching" className="scroll-mt-24 space-y-3">
+            <h2 className="text-lg font-bold tracking-tight text-primary">Spreadsheet batch</h2>
+            <p className="text-sm text-muted leading-relaxed">
+              Open a template, choose Run batch and upload .xlsx, .csv or .json. Each row becomes one PDF.
+              Column names are matched to variables automatically and you can change any match by hand.
+            </p>
+            <p className="text-sm text-muted leading-relaxed">
+              Item tables use one column per cell, named <span className="font-mono text-primary">table.row.field</span>:
+            </p>
+            <div className="border border-theme bg-surface rounded-xl overflow-x-auto text-xs">
+              <table className="w-full text-left">
+                <thead className="bg-surface-subtle border-b border-theme text-muted font-mono">
                   <tr>
-                    <th className="px-4 py-3">client_name</th>
-                    <th className="px-4 py-3">invoice_id</th>
-                    <th className="px-4 py-3">total_amount</th>
-                    <th className="px-4 py-3">due_date</th>
+                    <th className="px-3 py-2 font-medium">invoice_no</th>
+                    <th className="px-3 py-2 font-medium">items.1.description</th>
+                    <th className="px-3 py-2 font-medium">items.1.amount</th>
+                    <th className="px-3 py-2 font-medium">items.2.description</th>
+                    <th className="px-3 py-2 font-medium">items.2.amount</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-theme text-primary font-mono text-[11px]">
+                <tbody className="text-primary font-mono text-[11px]">
                   <tr>
-                    <td className="px-4 py-2.5">Acme Corp</td>
-                    <td className="px-4 py-2.5">INV-2026-001</td>
-                    <td className="px-4 py-2.5">$1,250.00</td>
-                    <td className="px-4 py-2.5">2026-10-31</td>
-                  </tr>
-                  <tr>
-                    <td className="px-4 py-2.5">Northwind Tech</td>
-                    <td className="px-4 py-2.5">INV-2026-002</td>
-                    <td className="px-4 py-2.5">$4,800.00</td>
-                    <td className="px-4 py-2.5">2026-11-15</td>
+                    <td className="px-3 py-2">INV-1001</td>
+                    <td className="px-3 py-2">Design</td>
+                    <td className="px-3 py-2">$100</td>
+                    <td className="px-3 py-2">Hosting</td>
+                    <td className="px-3 py-2">$20</td>
                   </tr>
                 </tbody>
               </table>
             </div>
-
             <p className="text-xs text-muted leading-relaxed">
-              DocEngine processes each row sequentially through the rendering worker, producing a ready-to-download ZIP archive containing personalized PDFs.
+              Rows render three at a time. The sample download on the batch page already has the right columns
+              for your template.
             </p>
           </section>
 
-          {/* section: rest api reference */}
-          <section id="rest-api" className="scroll-mt-24 space-y-4">
-            <h2 className="text-2xl font-bold tracking-tight text-primary">
-              REST API Reference
-            </h2>
+          <section id="rest-api" className="scroll-mt-24 space-y-3">
+            <h2 className="text-lg font-bold tracking-tight text-primary">REST API</h2>
             <div className="flex items-center gap-2 font-mono text-xs">
-              <span className="px-2.5 py-1 bg-terracotta text-white font-bold rounded-md">
-                POST
-              </span>
-              <span className="px-3 py-1 bg-surface-subtle border border-theme rounded-md text-primary font-semibold">
-                /api/v1/generate
-              </span>
+              <span className="px-2 py-0.5 bg-terracotta text-white font-bold rounded-md">POST</span>
+              <span className="text-primary font-semibold">/api/generate-pdf</span>
             </div>
-
             <p className="text-sm text-muted leading-relaxed">
-              Triggers synchronous or asynchronous PDF generation for a specified template ID and dynamic variable dictionary.
+              Renders one saved template with your data and returns the PDF file. Create a key under Console,
+              API Keys. The key is shown once, so store it somewhere safe.
             </p>
 
-            <div className="space-y-3 pt-2">
-              <div className="text-xs font-bold text-primary">Request Headers</div>
-              <div className="border border-theme bg-surface rounded-xl p-4 font-mono text-xs space-y-1.5 text-muted">
-                <div><span className="text-primary font-semibold">Authorization:</span> Bearer &lt;DOCENGINE_API_KEY&gt;</div>
-                <div><span className="text-primary font-semibold">Content-Type:</span> application/json</div>
-              </div>
+            <div className="border border-theme bg-surface rounded-xl p-4 font-mono text-xs space-y-1 text-muted">
+              <div><span className="text-primary font-semibold">Authorization:</span> Bearer doc_live_...</div>
+              <div><span className="text-primary font-semibold">Content-Type:</span> application/json</div>
             </div>
 
-            <div className="space-y-2 pt-2">
-              <CodeSnippetBlock
-                title="Request Payload"
-                language="json"
-                code={`{
-  "template_id": "tpl_inv_88294a",
-  "variables": {
-    "client_name": "Acme Technologies",
-    "invoice_id": "INV-2026-904",
-    "total_amount": "$450.00",
-    "date": "2026-10-10",
+            <CodeSnippetBlock
+              title="Request body"
+              language="json"
+              code={`{
+  "template": { "id": "your-template-id" },
+  "data": {
+    "invoice_no": "INV-1001",
+    "customer_name": "Acme Corp",
+    "grand_total": "$120.00",
     "items": [
-      { "description": "Cloud Infrastructure", "amount": "$450.00" }
+      { "description": "Design", "quantity": 1, "amount": "$100.00" },
+      { "description": "Hosting", "quantity": 1, "amount": "$20.00" }
     ]
-  },
-  "options": {
-    "format": "A4",
-    "print_background": true
   }
 }`}
-              />
+            />
+            <p className="text-xs text-muted leading-relaxed">
+              Copy the template id from its card in the console. Page size and orientation come from the saved
+              template.
+            </p>
+
+            <div className="text-xs font-bold text-primary pt-2">Responses</div>
+            <div className="border border-theme bg-surface rounded-xl overflow-hidden text-xs">
+              <table className="w-full text-left">
+                <tbody className="divide-y divide-theme">
+                  {[
+                    ["200", "The PDF file (application/pdf)."],
+                    ["400", "Invalid JSON, or no template given."],
+                    ["401", "Missing or invalid API key."],
+                    ["404", "Template not found for this key's account."],
+                    ["413", "Body over 200,000 characters, or a table with more than 500 rows."],
+                    ["429", "More than 60 requests in a minute for this key."],
+                    ["502 / 503", "The rendering worker failed or is not reachable. Safe to retry."],
+                  ].map(([code, text]) => (
+                    <tr key={code}>
+                      <td className="px-4 py-2 font-mono text-primary w-24">{code}</td>
+                      <td className="px-4 py-2 text-muted">{text}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
+            <p className="text-xs text-muted leading-relaxed">
+              Errors are JSON with an <span className="font-mono">error</span> field and sometimes a{" "}
+              <span className="font-mono">details</span> field.
+            </p>
           </section>
 
-          {/* section: code examples */}
-          <section id="code-examples" className="scroll-mt-24 space-y-4">
-            <h2 className="text-2xl font-bold tracking-tight text-primary">
-              Code Snippets
-            </h2>
-
-            <div className="space-y-4">
-              <CodeSnippetBlock
-                title="cURL Command"
-                language="bash"
-                code={`curl -X POST https://api.docengine.dev/api/v1/generate \\
-  -H "Authorization: Bearer doc_sec_live_9921..." \\
+          <section id="code-examples" className="scroll-mt-24 space-y-3">
+            <h2 className="text-lg font-bold tracking-tight text-primary">Examples</h2>
+            <p className="text-xs text-muted leading-relaxed">
+              <span className="font-mono">DOCENGINE_URL</span> is the address this app runs at, for example{" "}
+              <span className="font-mono">http://localhost:3000</span> during development.
+            </p>
+            <CodeSnippetBlock
+              title="cURL"
+              language="bash"
+              code={`curl -X POST "$DOCENGINE_URL/api/generate-pdf" \\
+  -H "Authorization: Bearer $DOCENGINE_API_KEY" \\
   -H "Content-Type: application/json" \\
-  -d '{
-    "template_id": "tpl_inv_88294a",
-    "variables": { "client_name": "Acme Corp" }
-  }' \\
+  -d '{ "template": { "id": "your-template-id" }, "data": { "customer_name": "Acme Corp" } }' \\
   --output document.pdf`}
-              />
+            />
+            <CodeSnippetBlock
+              title="Node.js"
+              language="typescript"
+              code={`import fs from "node:fs";
 
-              <CodeSnippetBlock
-                title="Node.js / TypeScript"
-                language="typescript"
-                code={`import fs from 'node:fs';
-
-const response = await fetch('https://api.docengine.dev/api/v1/generate', {
-  method: 'POST',
+const res = await fetch(\`\${process.env.DOCENGINE_URL}/api/generate-pdf\`, {
+  method: "POST",
   headers: {
-    'Authorization': \`Bearer \${process.env.DOCENGINE_API_KEY}\`,
-    'Content-Type': 'application/json',
+    Authorization: \`Bearer \${process.env.DOCENGINE_API_KEY}\`,
+    "Content-Type": "application/json",
   },
   body: JSON.stringify({
-    template_id: 'tpl_inv_88294a',
-    variables: {
-      client_name: 'Acme Corp',
-      total_amount: '$1,200.00'
-    }
-  })
+    template: { id: "your-template-id" },
+    data: { customer_name: "Acme Corp", grand_total: "$120.00" },
+  }),
 });
 
-const pdfBuffer = await response.arrayBuffer();
-fs.writeFileSync('output.pdf', Buffer.from(pdfBuffer));`}
-              />
-            </div>
+if (!res.ok) throw new Error((await res.json()).error);
+fs.writeFileSync("document.pdf", Buffer.from(await res.arrayBuffer()));`}
+            />
           </section>
         </main>
       </div>
