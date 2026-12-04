@@ -9,19 +9,12 @@ import {
   parseSpreadsheetFile,
   parseSpreadsheetText,
   exportSampleSpreadsheet,
+  groupTableColumns,
   downloadBatchZipArchive,
   createColumnVariableMapping,
 } from "../../utils/SpreadsheetFileParser";
-import {
-  FileSpreadsheet,
-  Download,
-  Upload,
-  Archive,
-  Loader2,
-  Check,
-  AlertCircle,
-  FileText,
-} from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { getErrorMessage } from "../../utils/errorHelpers";
 
 interface BatchGeneratorStudioProps {
   template: TemplateModel & { id: string };
@@ -30,7 +23,7 @@ interface BatchGeneratorStudioProps {
 
 interface BatchRecord {
   id: string;
-  data: Record<string, any>;
+  data: Record<string, unknown>;
   status: "pending" | "generating" | "ready" | "failed";
   error?: string;
   pdfUrl?: string;
@@ -43,11 +36,8 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
   const handleBack = () => {
     setNavTarget("back");
     startNavigationTransition(() => {
-      if (typeof window !== "undefined" && window.history.length > 1) {
-        router.back();
-      } else {
-        router.push("/console");
-      }
+      // always load the console fresh so new or edited templates show up
+      router.push("/console");
     });
   };
 
@@ -59,7 +49,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
   const initialSampleRows: BatchRecord[] = useMemo(() => {
     const baseSample = template.sampleData || {};
     return [1, 2, 3].map((rowNum) => {
-      const rowData: Record<string, any> = { ...baseSample };
+      const rowData: Record<string, unknown> = { ...baseSample };
       if (variables.length === 0) {
         // if template has no variables, make sure sample row identifiers are varied
         Object.keys(rowData).forEach((key) => {
@@ -104,7 +94,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
   }, [template.sampleData, variables]);
 
   const [records, setRecords] = useState<BatchRecord[]>(initialSampleRows);
-  const [rawUploadedRows, setRawUploadedRows] = useState<Record<string, any>[] | null>(null);
+  const [rawUploadedRows, setRawUploadedRows] = useState<Record<string, unknown>[] | null>(null);
   const [uploadedHeaders, setUploadedHeaders] = useState<string[]>([]);
   const [columnMapping, setColumnMapping] = useState<Record<string, string>>({});
   const [isMappingOpen, setIsMappingOpen] = useState(false);
@@ -136,7 +126,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
       createdUrlsRef.current.forEach((url) => {
         try {
           URL.revokeObjectURL(url);
-        } catch (_) {}
+        } catch {}
       });
       createdUrlsRef.current = [];
     };
@@ -144,11 +134,12 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
 
   // apply column mapping to raw spreadsheet rows
   const applyMapping = (
-    rows: Record<string, any>[],
+    rows: Record<string, unknown>[],
     mapping: Record<string, string>
   ): BatchRecord[] => {
     return rows.map((row, idx) => {
-      const mappedData: Record<string, any> = { ...row };
+      // turn items.1.description style columns into table rows first
+      const mappedData = groupTableColumns(row);
       variables.forEach((variable) => {
         const sourceColumn = mapping[variable];
         if (sourceColumn && row[sourceColumn] !== undefined) {
@@ -219,8 +210,8 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
         setUploadNotice(`Loaded ${parsed.length} records from raw JSON.`);
       }
       setActiveInputMode("table");
-    } catch (err: any) {
-      setParseError(err.message);
+    } catch (err) {
+      setParseError(getErrorMessage(err, "Something went wrong."));
     }
   };
 
@@ -260,9 +251,9 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
       setUploadNotice(
         `Imported ${result.rows.length} rows from "${file.name}". ${mappedCount} of ${variables.length} variables automatically mapped.`
       );
-    } catch (err: any) {
+    } catch (err) {
       console.error("spreadsheet import error:", err);
-      setParseError(err.message || "Failed to process spreadsheet file.");
+      setParseError(getErrorMessage(err, "Failed to process spreadsheet file."));
     } finally {
       e.target.value = "";
     }
@@ -274,7 +265,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
     if (record.pdfUrl) {
       try {
         URL.revokeObjectURL(record.pdfUrl);
-      } catch (_) {}
+      } catch {}
     }
 
     const response = await fetch("/api/generate-pdf", {
@@ -283,6 +274,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
       body: JSON.stringify({
         template,
         data: record.data,
+        source: "excel_batch",
       }),
     });
 
@@ -302,7 +294,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
     cancelBatchRef.current = true;
   };
 
-  // run batch generation sequentially through concurrency queue with cancellation support
+  // run batch generation three rows at a time, with cancellation support
   const handleStartBatch = async () => {
     if (records.length === 0) return;
     cancelBatchRef.current = false;
@@ -310,25 +302,31 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
     setBatchProgress({ current: 0, total: records.length });
 
     const updated = [...records];
+    let nextIndex = 0;
+    let doneCount = 0;
 
-    for (let i = 0; i < updated.length; i++) {
-      if (cancelBatchRef.current) {
-        break;
+    // each runner takes the next pending row until none are left
+    const runner = async () => {
+      while (nextIndex < updated.length && !cancelBatchRef.current) {
+        const i = nextIndex++;
+        updated[i] = { ...updated[i], status: "generating", error: undefined };
+        setRecords([...updated]);
+
+        try {
+          const { blob, url } = await generateSinglePdf(updated[i]);
+          updated[i] = { ...updated[i], status: "ready", pdfUrl: url, blob };
+        } catch (err) {
+          updated[i] = { ...updated[i], status: "failed", error: getErrorMessage(err, "Something went wrong.") };
+        }
+
+        doneCount++;
+        setBatchProgress({ current: doneCount, total: updated.length });
+        setRecords([...updated]);
       }
+    };
 
-      setBatchProgress({ current: i + 1, total: updated.length });
-      updated[i] = { ...updated[i], status: "generating", error: undefined };
-      setRecords([...updated]);
-
-      try {
-        const { blob, url } = await generateSinglePdf(updated[i]);
-        updated[i] = { ...updated[i], status: "ready", pdfUrl: url, blob };
-      } catch (err: any) {
-        updated[i] = { ...updated[i], status: "failed", error: err.message };
-      }
-
-      setRecords([...updated]);
-    }
+    // three rows render at the same time, matching the worker's small concurrency budget
+    await Promise.all([runner(), runner(), runner()]);
 
     setIsProcessingBatch(false);
   };
@@ -362,7 +360,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
 
       const zipFilename = `${template.name.toLowerCase().replace(/[^a-z0-9]/g, "-")}-batch-${readyItems.length}-pdfs.zip`;
       await downloadBatchZipArchive(zipItems, zipFilename);
-    } catch (err: any) {
+    } catch (err) {
       console.error("error packaging zip archive:", err);
     } finally {
       setIsPackagingZip(false);
@@ -453,7 +451,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                   Developer REST API Endpoint
                 </h2>
                 <p className="text-[11px] text-muted mt-0.5">
-                  Generate PDFs on the fly from backend microservices or background automation pipelines.
+                  Generate PDFs from your own backend with an API key.
                 </p>
               </div>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-surface-subtle border border-theme text-terracotta font-semibold">
@@ -508,7 +506,6 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
               className="px-3 py-1.5 border border-theme hover:border-terracotta/40 bg-surface-subtle text-xs font-medium rounded-lg cursor-pointer transition-colors flex items-center gap-1.5 shadow-xs"
               title="Download an Excel file pre-filled with matching column headers"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-green-600" />
               <span>Download Excel Template</span>
             </button>
             <button
@@ -517,13 +514,11 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
               className="px-2.5 py-1.5 border border-theme hover:border-terracotta/40 bg-surface-subtle text-xs font-medium rounded-lg cursor-pointer transition-colors flex items-center gap-1 shadow-xs"
               title="Download a CSV template"
             >
-              <FileText className="w-3.5 h-3.5 text-muted" />
               <span>CSV</span>
             </button>
 
             {/* upload spreadsheet file */}
             <label className="px-3.5 py-1.5 bg-nav-btn font-semibold text-xs rounded-lg cursor-pointer transition-colors flex items-center gap-1.5 shadow-xs">
-              <Upload className="w-3.5 h-3.5" />
               <span>Upload Spreadsheet</span>
               <input
                 type="file"
@@ -556,7 +551,6 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
         {uploadNotice && (
           <div className="p-3 bg-surface border border-green-500/30 rounded-xl text-xs text-green-600 flex items-center justify-between shadow-xs">
             <div className="flex items-center gap-2">
-              <Check className="w-4 h-4 shrink-0" />
               <span>{uploadNotice}</span>
             </div>
             {uploadedHeaders.length > 0 && !isMappingOpen && (
@@ -574,7 +568,6 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
         {/* parse error notice */}
         {parseError && (
           <div className="p-3 bg-surface border border-red-500/30 rounded-xl text-xs text-red-500 flex items-center gap-2 shadow-xs">
-            <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{parseError}</span>
           </div>
         )}
@@ -630,7 +623,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                         </span>
                         {mappedCol ? (
                           <span className="text-[10px] text-green-600 font-semibold flex items-center gap-1">
-                            <Check className="w-3 h-3" /> Mapped
+                            Mapped
                           </span>
                         ) : (
                           <span className="text-[10px] text-terracotta font-semibold">
@@ -734,11 +727,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                   className="px-3.5 py-1.5 bg-surface border border-theme hover:border-terracotta/40 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs disabled:opacity-50"
                   title="Download all rendered PDFs in a single clean ZIP archive"
                 >
-                  {isPackagingZip ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Archive className="w-3.5 h-3.5 text-terracotta" />
-                  )}
+                  {isPackagingZip && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>
                     {isPackagingZip
                       ? "Packaging ZIP..."
@@ -838,7 +827,6 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                         )}
                         {rec.status === "ready" && (
                           <span className="text-[10px] font-medium px-2 py-0.5 rounded bg-green-500/10 border border-green-500/30 text-green-600 font-semibold flex items-center gap-1 w-fit">
-                            <Check className="w-3 h-3" />
                             <span>Ready</span>
                           </span>
                         )}
@@ -885,7 +873,6 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                               download={`${template.name.toLowerCase().replace(/[^a-z0-9]/g, "-")}-${rec.data.invoice_no || idx + 1}.pdf`}
                               className="px-2.5 py-1 bg-nav-btn font-semibold text-[11px] rounded-md transition-colors shadow-xs flex items-center gap-1"
                             >
-                              <Download className="w-3 h-3" />
                               <span>PDF</span>
                             </a>
                           ) : (
@@ -898,8 +885,8 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                                 try {
                                   const { blob, url } = await generateSinglePdf(updated[idx]);
                                   updated[idx] = { ...updated[idx], status: "ready", pdfUrl: url, blob };
-                                } catch (e: any) {
-                                  updated[idx] = { ...updated[idx], status: "failed", error: e.message };
+                                } catch (e) {
+                                  updated[idx] = { ...updated[idx], status: "failed", error: getErrorMessage(e, "Something went wrong.") };
                                 }
                                 setRecords([...updated]);
                               }}

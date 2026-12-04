@@ -3,7 +3,7 @@ import JSZip from "jszip";
 
 export interface ParsedSpreadsheetResult {
   headers: string[];
-  rows: Record<string, any>[];
+  rows: Record<string, unknown>[];
   totalRows: number;
 }
 
@@ -95,7 +95,7 @@ export async function parseSpreadsheetFile(file: File): Promise<ParsedSpreadshee
   const worksheet = workbook.Sheets[firstSheetName];
 
   // read as array of objects with raw values
-  const rawRows: Record<string, any>[] = XLSX.utils.sheet_to_json(worksheet, {
+  const rawRows: Record<string, unknown>[] = XLSX.utils.sheet_to_json(worksheet, {
     defval: "",
     raw: false,
   });
@@ -131,7 +131,7 @@ export function parseSpreadsheetText(rawText: string): ParsedSpreadsheetResult {
   const firstSheetName = workbook.SheetNames[0];
   const worksheet = workbook.Sheets[firstSheetName];
 
-  const rawRows: Record<string, any>[] = XLSX.utils.sheet_to_json(worksheet, {
+  const rawRows: Record<string, unknown>[] = XLSX.utils.sheet_to_json(worksheet, {
     defval: "",
     raw: false,
   });
@@ -151,10 +151,58 @@ export function parseSpreadsheetText(rawText: string): ParsedSpreadsheetResult {
   };
 }
 
+// spreadsheet rows are flat, so table rows use columns named "table.row.field".
+// example: "items.1.description" and "items.1.amount" become data.items[0] = { description, amount }.
+// every other column is copied as a normal variable. empty table rows are dropped.
+export function groupTableColumns(row: Record<string, unknown>): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  const tables: Record<string, Record<string, unknown>[]> = {};
+
+  for (const [column, value] of Object.entries(row)) {
+    const parts = column.split(".");
+    const rowNumber = Number(parts[1]);
+
+    if (parts.length !== 3 || !Number.isInteger(rowNumber) || rowNumber < 1) {
+      result[column] = value;
+      continue;
+    }
+
+    const [tableKey, , field] = parts;
+    if (!tables[tableKey]) tables[tableKey] = [];
+    const tableRow = tables[tableKey][rowNumber - 1] || {};
+    tableRow[field] = value;
+    tables[tableKey][rowNumber - 1] = tableRow;
+  }
+
+  for (const [tableKey, rows] of Object.entries(tables)) {
+    result[tableKey] = rows.filter(
+      (r) => r && Object.values(r).some((v) => v !== "" && v !== null && v !== undefined)
+    );
+  }
+
+  return result;
+}
+
+// the reverse of groupTableColumns, used for the sample download:
+// data.items = [{ amount: 5 }] becomes { "items.1.amount": 5 }
+function flattenTableColumns(data: Record<string, unknown>): Record<string, unknown> {
+  const flat: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (!Array.isArray(value)) continue;
+    value.forEach((tableRow, index) => {
+      if (!tableRow || typeof tableRow !== "object") return;
+      for (const [field, cell] of Object.entries(tableRow)) {
+        flat[`${key}.${index + 1}.${field}`] = cell;
+      }
+    });
+  }
+  return flat;
+}
+
 // generate pre-formatted downloadable sample excel or csv template for users
 export function exportSampleSpreadsheet(
   variables: string[],
-  sampleData: Record<string, any> = {},
+  sampleData: Record<string, unknown> = {},
   format: "xlsx" | "csv" = "xlsx",
   filenamePrefix: string = "template"
 ): void {
@@ -162,13 +210,18 @@ export function exportSampleSpreadsheet(
   const headers = variables.length > 0 ? variables : ["customer_name", "invoice_no", "amount"];
 
   // sample row 1 uses sampleData or sensible defaults
-  const sampleRow: Record<string, any> = {};
+  const sampleRow: Record<string, unknown> = {};
   headers.forEach((key) => {
     sampleRow[key] = sampleData[key] !== undefined ? sampleData[key] : `Sample ${key.replace(/_/g, " ")}`;
   });
 
+  // add item table columns (items.1.description, ...) from the sample data
+  const tableColumns = flattenTableColumns(sampleData);
+  Object.assign(sampleRow, tableColumns);
+  const allHeaders = [...headers, ...Object.keys(tableColumns)];
+
   const worksheetData = [sampleRow];
-  const worksheet = XLSX.utils.json_to_sheet(worksheetData, { header: headers });
+  const worksheet = XLSX.utils.json_to_sheet(worksheetData, { header: allHeaders });
 
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, "BatchData");

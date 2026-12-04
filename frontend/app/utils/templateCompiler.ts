@@ -7,10 +7,32 @@ import {
   ItemsTableConfig,
   CodeVerificationConfig,
   TextBlockConfig,
+  FooterConfig,
+  TemplateData,
 } from "./templateTypes";
 
+// only plain hex colors are allowed into the css, anything else falls back to the default
+export function safeColor(value: string | undefined, fallback: string): string {
+  return value && /^#[0-9a-fA-F]{6}$/.test(value) ? value : fallback;
+}
+
+// logos must be https links or inline images. returns "" for anything else
+export function safeImageUrl(value: string | undefined): string {
+  if (!value) return "";
+  const url = value.trim();
+  if (url.startsWith("https://") || url.startsWith("data:image/")) return url;
+  return "";
+}
+
+// true when the template has a footer that asks for page numbers
+export function wantsPageNumbers(template: TemplateModel): boolean {
+  return template.sections.some(
+    (s) => s.type === "footer" && Boolean((s.config as FooterConfig).showPageNumbers)
+  );
+}
+
 // helper to escape html characters to prevent xss, tag injection, and document corruption
-export function escapeHtml(value: any): string {
+export function escapeHtml(value: unknown): string {
   if (value === null || value === undefined) return "";
   const str = String(value);
   return str
@@ -22,7 +44,7 @@ export function escapeHtml(value: any): string {
 }
 
 // helper to extract variable tokens from sections
-export function extractTemplateVariables(sections?: any[]): string[] {
+export function extractTemplateVariables(sections?: unknown[]): string[] {
   if (!sections || !Array.isArray(sections)) return [];
   const text = JSON.stringify(sections);
   const matches = text.match(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g);
@@ -32,7 +54,7 @@ export function extractTemplateVariables(sections?: any[]): string[] {
 }
 
 // helper to interpolate {{variable}} strings using provided data with strict html escaping
-export function interpolateText(text: string, data: Record<string, any>): string {
+export function interpolateText(text: string, data: TemplateData): string {
   if (!text) return "";
   const escapedBase = escapeHtml(text);
   return escapedBase.replace(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g, (_match, key) => {
@@ -41,7 +63,7 @@ export function interpolateText(text: string, data: Record<string, any>): string
 }
 
 // helper to interpolate raw text without html escaping (e.g. for qr code binary payloads)
-export function interpolateRawText(text: string, data: Record<string, any>): string {
+export function interpolateRawText(text: string, data: TemplateData): string {
   if (!text) return "";
   return text.replace(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g, (_match, key) => {
     return data[key] !== undefined ? String(data[key]) : `{{${key}}}`;
@@ -51,10 +73,10 @@ export function interpolateRawText(text: string, data: Record<string, any>): str
 // compile structured template into clean, standalone print-ready html
 export async function compileTemplateToHtml(
   template: TemplateModel,
-  data: Record<string, any>
+  data: TemplateData
 ): Promise<string> {
-  const primaryColor = template.primaryColor || "#2A3B5F";
-  const accentColor = template.accentColor || "#D98F56";
+  const primaryColor = safeColor(template.primaryColor, "#2A3B5F");
+  const accentColor = safeColor(template.accentColor, "#D98F56");
   const isA4 = template.pageSize !== "Letter";
 
   const renderedSections: string[] = [];
@@ -66,10 +88,15 @@ export async function compileTemplateToHtml(
         const company = interpolateText(cfg.companyName, data);
         const title = interpolateText(cfg.documentTitle, data);
         const tagline = cfg.tagline ? interpolateText(cfg.tagline, data) : "";
+        const logoUrl = safeImageUrl(cfg.logoUrl);
+        const logoHtml = logoUrl
+          ? `<img src="${escapeHtml(logoUrl)}" alt="" style="display: block; max-height: 48px; max-width: 160px; margin-bottom: 8px;" />`
+          : "";
 
         renderedSections.push(`
           <div class="header-section" style="display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 24px; border-bottom: 2px solid ${primaryColor}; margin-bottom: 24px;">
             <div>
+              ${logoHtml}
               <div style="font-size: 20px; font-weight: 700; color: ${primaryColor}; letter-spacing: -0.02em;">${company}</div>
               ${tagline ? `<div style="font-size: 11px; color: #526384; margin-top: 4px;">${tagline}</div>` : ""}
             </div>
@@ -106,7 +133,8 @@ export async function compileTemplateToHtml(
 
       case "items_table": {
         const cfg = section.config as ItemsTableConfig;
-        const rows = Array.isArray(data[cfg.dataKey]) ? data[cfg.dataKey] : [];
+        const rawRows = data[cfg.dataKey];
+        const rows: Record<string, unknown>[] = Array.isArray(rawRows) ? rawRows : [];
 
         const headersHtml = (cfg.columns || [])
           .map(
@@ -122,7 +150,7 @@ export async function compileTemplateToHtml(
           rows.length > 0
             ? rows
                 .map(
-                  (row: any) => `
+                  (row: Record<string, unknown>) => `
               <tr style="border-bottom: 1px solid #E8E8E5;">
                 ${(cfg.columns || [])
                   .map(
@@ -183,7 +211,7 @@ export async function compileTemplateToHtml(
         let codeVisualHtml = "";
 
         if (isBarcode) {
-          const barcodeSvg = generateBarcodeSvg(rawPayload || "DOC-2026", {
+          const barcodeSvg = generateBarcodeSvg(rawPayload || "DOC-0001", {
             height: 48,
             barColor: primaryColor,
             showText: false,
@@ -192,7 +220,7 @@ export async function compileTemplateToHtml(
         } else {
           let qrDataUrl = "";
           try {
-            qrDataUrl = await QRCode.toDataURL(rawPayload || "https://docengine.dev", {
+            qrDataUrl = await QRCode.toDataURL(rawPayload || "https://example.com", {
               width: 120,
               margin: 1,
               color: {
@@ -204,7 +232,7 @@ export async function compileTemplateToHtml(
             console.error("failed to generate qr code:", e);
           }
           if (qrDataUrl) {
-            codeVisualHtml = `<img src="${qrDataUrl}" width="72" height="72" style="display: block; border-radius: 4px; border: 1px solid #DCDCDA; flex-shrink: 0;" alt="Verification QR" />`;
+            codeVisualHtml = `<img src="${qrDataUrl}" width="72" height="72" style="display: block; border-radius: 4px; border: 1px solid #DCDCDA; flex-shrink: 0;" alt="QR code" />`;
           }
         }
 
@@ -213,10 +241,10 @@ export async function compileTemplateToHtml(
             ${codeVisualHtml}
             <div>
               <div style="font-size: 11px; font-weight: 700; color: ${primaryColor}; text-transform: uppercase; letter-spacing: 0.04em;">
-                ${escapeHtml(cfg.label || (isBarcode ? "Tracking & Serial Barcode" : "Authenticity Verification"))}
+                ${escapeHtml(cfg.label || (isBarcode ? "Tracking & Serial Barcode" : "Scan Code"))}
               </div>
               <div style="font-size: 11px; color: #526384; margin-top: 2px;">
-                ${escapeHtml(cfg.caption || (isBarcode ? "Code 128 standard machine-scannable barcode." : "Scan to verify this document against secure database records."))}
+                ${escapeHtml(cfg.caption || (isBarcode ? "Code 128 standard machine-scannable barcode." : "Scan to open the linked page."))}
               </div>
               <div style="font-size: 10px; font-family: monospace; color: ${accentColor}; margin-top: 4px; word-break: break-all;">
                 ${displayValue}
@@ -234,6 +262,21 @@ export async function compileTemplateToHtml(
           <div style="padding: 14px 16px; background: #F6F6F4; border: 1px solid #DCDCDA; border-radius: 8px; margin-bottom: 24px;">
             ${cfg.heading ? `<div style="font-size: 11px; font-weight: 700; color: ${primaryColor}; text-transform: uppercase; margin-bottom: 4px;">${escapeHtml(cfg.heading)}</div>` : ""}
             <div style="font-size: 11px; color: #526384; line-height: 1.6; white-space: pre-wrap;">${content}</div>
+          </div>
+        `);
+        break;
+      }
+
+      case "footer": {
+        // page numbers are drawn by the worker (chrome print footer), not here
+        const cfg = section.config as FooterConfig;
+        const notes = cfg.notes ? interpolateText(cfg.notes, data) : "";
+        const terms = cfg.terms ? interpolateText(cfg.terms, data) : "";
+        if (!notes && !terms) break;
+        renderedSections.push(`
+          <div style="margin-top: 32px; padding-top: 12px; border-top: 1px solid #DCDCDA; font-size: 10px; color: #526384; line-height: 1.6;">
+            ${notes ? `<div style="white-space: pre-wrap;">${notes}</div>` : ""}
+            ${terms ? `<div style="white-space: pre-wrap; margin-top: 6px; font-size: 9px;">${terms}</div>` : ""}
           </div>
         `);
         break;
@@ -257,7 +300,6 @@ export async function compileTemplateToHtml(
       <style>
         @page {
           size: ${isA4 ? "A4" : "letter"} ${template.orientation === "landscape" ? "landscape" : "portrait"};
-          margin: 15mm;
         }
         * {
           box-sizing: border-box;

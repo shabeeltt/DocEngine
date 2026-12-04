@@ -1,5 +1,8 @@
 // core structured template types for docengine
 
+// variable values for a template: plain strings/numbers or arrays of rows for tables
+export type TemplateData = Record<string, unknown>;
+
 export type PageSize = "A4" | "Letter";
 export type Orientation = "portrait" | "landscape";
 
@@ -86,13 +89,13 @@ export interface TemplateModel {
   primaryColor?: string;
   accentColor?: string;
   sections: TemplateSection[];
-  sampleData: Record<string, any>;
+  sampleData: TemplateData;
 }
 
 // default invoice template preset with dynamic variables and qr code
 export const DEFAULT_INVOICE_TEMPLATE: TemplateModel = {
-  name: "Commercial Invoice with QR Verification",
-  description: "Standard business invoice with line items and verification QR code",
+  name: "Invoice with QR Code",
+  description: "Business invoice with line items and a QR code",
   pageSize: "A4",
   orientation: "portrait",
   primaryColor: "#2A3B5F",
@@ -143,9 +146,9 @@ export const DEFAULT_INVOICE_TEMPLATE: TemplateModel = {
       type: "code_verification",
       config: {
         codeType: "qr_code",
-        value: "https://verify.docengine.dev/inv/{{invoice_no}}",
-        label: "Scan to Verify Document",
-        caption: "Cryptographically verifiable payload signature",
+        value: "https://example.com/invoices/{{invoice_no}}",
+        label: "Scan to view online",
+        caption: "Links to the online copy of this invoice",
       } as CodeVerificationConfig,
     },
     {
@@ -165,10 +168,10 @@ export const DEFAULT_INVOICE_TEMPLATE: TemplateModel = {
     payment_status: "Paid",
     currency: "USD",
     grand_total: "$2,450.00",
-    payment_notes: "Wire transfer received via Stripe. Thank you for your business.",
+    payment_notes: "Paid by bank transfer. Thank you for your business.",
     items: [
-      { description: "DocEngine Dedicated Cluster (Monthly)", quantity: 1, unit_price: "$1,800.00", amount: "$1,800.00" },
-      { description: "High-Volume PDF Concurrency Worker Addon", quantity: 1, unit_price: "$650.00", amount: "$650.00" },
+      { description: "Website redesign", quantity: 1, unit_price: "$1,800.00", amount: "$1,800.00" },
+      { description: "Hosting (12 months)", quantity: 1, unit_price: "$650.00", amount: "$650.00" },
     ],
   },
 };

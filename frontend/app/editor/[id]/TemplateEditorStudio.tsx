@@ -15,17 +15,18 @@ import {
   ItemsTableConfig,
   CodeVerificationConfig,
   TextBlockConfig,
+  FooterConfig,
+  SectionConfig,
 } from "../../utils/templateTypes";
-import { interpolateText } from "../../utils/templateCompiler";
+import { interpolateText, interpolateRawText, safeImageUrl } from "../../utils/templateCompiler";
+import { getErrorMessage } from "../../utils/errorHelpers";
 
 interface TemplateEditorStudioProps {
   initialTemplate: TemplateModel & { id: string };
-  userId: string;
 }
 
 export default function TemplateEditorStudio({
   initialTemplate,
-  userId,
 }: TemplateEditorStudioProps) {
   const router = useRouter();
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
@@ -56,11 +57,8 @@ export default function TemplateEditorStudio({
     }
     setNavTarget("back");
     startNavigationTransition(() => {
-      if (typeof window !== "undefined" && window.history.length > 1) {
-        router.back();
-      } else {
-        router.push("/console");
-      }
+      // always load the console fresh so new or edited templates show up
+      router.push("/console");
     });
   };
 
@@ -76,7 +74,7 @@ export default function TemplateEditorStudio({
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [hasUnsavedChanges]);
 
-  const [sampleData, setSampleData] = useState<Record<string, any>>(
+  const [sampleData, setSampleData] = useState<Record<string, unknown>>(
     initialTemplate.sampleData && Object.keys(initialTemplate.sampleData).length > 0
       ? initialTemplate.sampleData
       : {
@@ -86,10 +84,10 @@ export default function TemplateEditorStudio({
           customer_email: "billing@acme.com",
           payment_status: "Paid",
           grand_total: "$2,450.00",
-          payment_notes: "Wire transfer received via Stripe. Thank you for your business.",
+          payment_notes: "Paid by bank transfer. Thank you for your business.",
           items: [
-            { description: "DocEngine Dedicated Cluster (Monthly)", quantity: 1, unit_price: "$1,800.00", amount: "$1,800.00" },
-            { description: "High-Volume PDF Concurrency Worker Addon", quantity: 1, unit_price: "$650.00", amount: "$650.00" },
+            { description: "Website redesign", quantity: 1, unit_price: "$1,800.00", amount: "$1,800.00" },
+            { description: "Hosting (12 months)", quantity: 1, unit_price: "$650.00", amount: "$650.00" },
           ],
         }
   );
@@ -130,15 +128,16 @@ export default function TemplateEditorStudio({
 
   // generate qr code and barcode previews for canvas
   useEffect(() => {
+    let cancelled = false;
     const generateQrs = async () => {
       const qrs: Record<string, string> = {};
       for (const sec of template.sections) {
         if (sec.type === "code_verification") {
           const cfg = sec.config as CodeVerificationConfig;
-          const val = interpolateText(cfg.value, sampleData);
+          const val = interpolateRawText(cfg.value, sampleData);
           if (cfg.codeType === "barcode") {
             try {
-              qrs[sec.id] = generateBarcodeDataUrl(val || "DOC-2026", {
+              qrs[sec.id] = generateBarcodeDataUrl(val || "DOC-0001", {
                 barColor: template.primaryColor || "#2A3B5F",
                 height: 48,
                 showText: false,
@@ -148,7 +147,7 @@ export default function TemplateEditorStudio({
             }
           } else {
             try {
-              qrs[sec.id] = await QRCode.toDataURL(val || "https://docengine.dev", {
+              qrs[sec.id] = await QRCode.toDataURL(val || "https://example.com", {
                 width: 100,
                 margin: 1,
                 color: { dark: template.primaryColor || "#2A3B5F", light: "#FFFFFF" },
@@ -159,9 +158,14 @@ export default function TemplateEditorStudio({
           }
         }
       }
-      setQrPreviews(qrs);
+      if (!cancelled) setQrPreviews(qrs);
     };
-    generateQrs();
+    // wait for a short pause in typing before redrawing codes
+    const timer = setTimeout(generateQrs, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [template, sampleData]);
 
   // save template schema to supabase
@@ -192,8 +196,8 @@ export default function TemplateEditorStudio({
       setHasUnsavedChanges(false);
       setSaveStatus("Saved successfully.");
       setTimeout(() => setSaveStatus(null), 3000);
-    } catch (err: any) {
-      setSaveStatus(`Failed to save: ${err.message}`);
+    } catch (err) {
+      setSaveStatus(`Failed to save: ${getErrorMessage(err, "Something went wrong.")}`);
     } finally {
       setIsSaving(false);
     }
@@ -227,15 +231,15 @@ export default function TemplateEditorStudio({
       a.click();
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
-    } catch (err: any) {
-      setPdfError(err.message);
+    } catch (err) {
+      setPdfError(getErrorMessage(err, "Something went wrong."));
     } finally {
       setIsGeneratingPdf(false);
     }
   };
 
   // update section config
-  const updateSectionConfig = (sectionId: string, newConfig: any) => {
+  const updateSectionConfig = (sectionId: string, newConfig: SectionConfig) => {
     setHasUnsavedChanges(true);
     setTemplate((prev) => ({
       ...prev,
@@ -270,8 +274,8 @@ export default function TemplateEditorStudio({
     atIndex?: number,
     position: "before" | "after" = "after"
   ) => {
-    const id = `sec_${Date.now()}`;
-    let newConfig: any = {};
+    const id = `sec_${crypto.randomUUID().slice(0, 8)}`;
+    let newConfig: SectionConfig = {};
 
     if (type === "header") {
       newConfig = { companyName: "Acme Corp", documentTitle: "INVOICE", tagline: "Official Receipt" };
@@ -299,12 +303,14 @@ export default function TemplateEditorStudio({
     } else if (type === "code_verification") {
       newConfig = {
         codeType: "qr_code",
-        value: "https://verify.docengine.dev/{{invoice_no}}",
-        label: "Scan to Verify Document",
-        caption: "Cryptographically verifiable payload",
+        value: "https://example.com/invoices/{{invoice_no}}",
+        label: "Scan to view online",
+        caption: "Links to the online copy of this document",
       };
     } else if (type === "text_block") {
       newConfig = { heading: "Terms & Conditions", content: "{{payment_notes}}" };
+    } else if (type === "footer") {
+      newConfig = { notes: "Thank you for your business.", terms: "", showPageNumbers: true };
     }
 
     setHasUnsavedChanges(true);
@@ -360,7 +366,7 @@ export default function TemplateEditorStudio({
       const parsed = JSON.parse(val);
       setSampleData(parsed);
       setJsonError(null);
-    } catch (e: any) {
+    } catch {
       setJsonError("Invalid JSON syntax");
     }
   };
@@ -448,9 +454,9 @@ export default function TemplateEditorStudio({
             title="Click to configure paper format, orientation, typography, and palette in Page Setup"
           >
             <span>{template.pageSize === "A4" ? "A4" : "US Letter"}</span>
-            <span className="text-muted/40">•</span>
+            <span className="text-muted/40">/</span>
             <span className="capitalize">{template.orientation || "portrait"}</span>
-            <span className="text-muted/40">•</span>
+            <span className="text-muted/40">/</span>
             <span className="text-terracotta font-medium">Page Setup</span>
           </button>
         </div>
@@ -630,7 +636,7 @@ export default function TemplateEditorStudio({
                         className="p-1 hover:text-primary disabled:opacity-30 cursor-pointer"
                         title="Move up"
                       >
-                        ↑
+                        Up
                       </button>
                       <button
                         type="button"
@@ -639,7 +645,7 @@ export default function TemplateEditorStudio({
                         className="p-1 hover:text-primary disabled:opacity-30 cursor-pointer"
                         title="Move down"
                       >
-                        ↓
+                        Down
                       </button>
                       <button
                         type="button"
@@ -647,7 +653,7 @@ export default function TemplateEditorStudio({
                         className="p-1 hover:text-red-500 cursor-pointer ml-1"
                         title="Remove section"
                       >
-                        ✕
+                        Remove
                       </button>
                     </div>
                   </div>
@@ -671,7 +677,8 @@ export default function TemplateEditorStudio({
                 { type: "metadata_grid", label: "+ Info Grid" },
                 { type: "items_table", label: "+ Items Table" },
                 { type: "code_verification", label: "+ QR Code" },
-                { type: "text_block", label: "+ Notes & Terms", colSpan: 2 },
+                { type: "text_block", label: "+ Notes & Terms" },
+                { type: "footer", label: "+ Footer" },
               ].map((item) => (
                 <button
                   key={item.type}
@@ -690,9 +697,7 @@ export default function TemplateEditorStudio({
                     setDropTarget(null);
                   }}
                   onClick={() => handleAddSection(item.type as SectionType)}
-                  className={`${
-                    item.colSpan === 2 ? "col-span-2" : ""
-                  } p-1.5 border border-theme bg-surface rounded hover:border-terracotta text-primary text-left cursor-grab active:cursor-grabbing transition-colors flex items-center justify-between text-[11px] group`}
+                  className={`p-1.5 border border-theme bg-surface rounded hover:border-terracotta text-primary text-left cursor-grab active:cursor-grabbing transition-colors flex items-center justify-between text-[11px] group`}
                   title="Click to add or drag into position"
                 >
                   <span>{item.label}</span>
@@ -836,6 +841,10 @@ export default function TemplateEditorStudio({
                           style={{ borderColor: primaryColor }}
                         >
                           <div>
+                            {safeImageUrl(cfg.logoUrl) && (
+                              // eslint-disable-next-line @next/next/no-img-element -- user supplied logo, any host
+                              <img src={safeImageUrl(cfg.logoUrl)} alt="" className="max-h-12 max-w-40 mb-2" />
+                            )}
                             <div
                               className="text-xl font-bold"
                               style={{ color: primaryColor }}
@@ -886,7 +895,8 @@ export default function TemplateEditorStudio({
                     {/* items table preview */}
                     {section.type === "items_table" && (() => {
                       const cfg = section.config as ItemsTableConfig;
-                      const rows = Array.isArray(sampleData[cfg.dataKey]) ? sampleData[cfg.dataKey] : [];
+                      const rawRows = sampleData[cfg.dataKey];
+                      const rows: Record<string, unknown>[] = Array.isArray(rawRows) ? rawRows : [];
 
                       return (
                         <div className="border border-[#DCDCDA] rounded overflow-hidden bg-white text-xs">
@@ -906,7 +916,7 @@ export default function TemplateEditorStudio({
                             </thead>
                             <tbody>
                               {rows.length > 0 ? (
-                                rows.map((row: any, rIdx: number) => (
+                                rows.map((row, rIdx) => (
                                   <tr key={rIdx} className="border-t border-[#E8E8E5]">
                                     {(cfg.columns || []).map((c, cIdx) => (
                                       <td
@@ -959,6 +969,7 @@ export default function TemplateEditorStudio({
                       return (
                         <div className="flex items-center gap-4 p-3 border border-dashed border-[#DCDCDA] rounded bg-[#FDFDFD]">
                           {qrPreviews[section.id] ? (
+                            // eslint-disable-next-line @next/next/no-img-element -- local data url preview, next/image adds nothing here
                             <img
                               src={qrPreviews[section.id]}
                               alt={isBarcode ? "Barcode" : "QR"}
@@ -974,10 +985,10 @@ export default function TemplateEditorStudio({
                               className="text-xs font-bold uppercase tracking-wider"
                               style={{ color: primaryColor }}
                             >
-                              {cfg.label || (isBarcode ? "Tracking & Serial Barcode" : "Authenticity Verification")}
+                              {cfg.label || (isBarcode ? "Tracking & Serial Barcode" : "Scan Code")}
                             </div>
                             <div className="text-[11px] text-slate-500 mt-0.5">
-                              {cfg.caption || (isBarcode ? "Code 128 standard machine-scannable barcode." : "Scan to verify this document against secure database records.")}
+                              {cfg.caption || (isBarcode ? "Code 128 standard machine-scannable barcode." : "Scan to open the linked page.")}
                             </div>
                             <div
                               className="text-[10px] font-mono mt-1 break-all font-semibold"
@@ -1009,6 +1020,18 @@ export default function TemplateEditorStudio({
                         </div>
                       );
                     })()}
+
+                    {/* footer preview */}
+                    {section.type === "footer" && (() => {
+                      const cfg = section.config as FooterConfig;
+                      return (
+                        <div className="pt-3 border-t border-[#DCDCDA] text-[10px] text-slate-500 leading-relaxed">
+                          {cfg.notes && <div className="whitespace-pre-wrap">{interpolateText(cfg.notes, sampleData)}</div>}
+                          {cfg.terms && <div className="whitespace-pre-wrap mt-1 text-[9px]">{interpolateText(cfg.terms, sampleData)}</div>}
+                          {cfg.showPageNumbers && <div className="text-center mt-2 text-[9px]">1 / 1</div>}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* drop indicator line below canvas block */}
@@ -1030,8 +1053,8 @@ export default function TemplateEditorStudio({
               className="mt-8 pt-4 border-t border-[#E8E8E5] text-[10px] text-slate-400 hover:text-slate-700 flex justify-between select-none w-full cursor-pointer transition-colors"
               title="Click to configure page setup"
             >
-              <span>{isA4 ? "A4 Standard (210 × 297 mm)" : "US Letter (8.5 × 11 in)"} • {isLandscape ? "Landscape" : "Portrait"} • {template.fontFamily === "serif" ? "Classic Serif" : template.fontFamily === "mono" ? "Crisp Mono" : "Modern Sans"}</span>
-              <span className="font-semibold text-terracotta hover:underline">Page Setup ⚙</span>
+              <span>{isA4 ? "A4 Standard (210 × 297 mm)" : "US Letter (8.5 × 11 in)"} / {isLandscape ? "Landscape" : "Portrait"} / {template.fontFamily === "serif" ? "Classic Serif" : template.fontFamily === "mono" ? "Crisp Mono" : "Modern Sans"}</span>
+              <span className="font-semibold text-terracotta hover:underline">Page Setup</span>
             </button>
           </div>
         </main>
@@ -1118,6 +1141,19 @@ export default function TemplateEditorStudio({
                             onChange={(e) => updateSectionConfig(selectedSection.id, { ...cfg, tagline: e.target.value })}
                             className="w-full h-8 px-2 bg-surface-subtle border border-theme rounded-md text-primary text-xs focus:outline-none focus:border-terracotta"
                           />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-primary mb-1">Logo URL</label>
+                          <input
+                            type="text"
+                            value={cfg.logoUrl || ""}
+                            placeholder="https://..."
+                            onChange={(e) => updateSectionConfig(selectedSection.id, { ...cfg, logoUrl: e.target.value })}
+                            className="w-full h-8 px-2 bg-surface-subtle border border-theme rounded-md text-primary text-xs focus:outline-none focus:border-terracotta"
+                          />
+                          {cfg.logoUrl && !safeImageUrl(cfg.logoUrl) && (
+                            <p className="text-[10px] text-red-500 mt-1">Use an https:// link.</p>
+                          )}
                         </div>
                       </div>
                     );
@@ -1249,8 +1285,8 @@ export default function TemplateEditorStudio({
                                 updateSectionConfig(selectedSection.id, {
                                   ...cfg,
                                   codeType: "qr_code",
-                                  label: cfg.label === "Tracking & Serial Barcode" ? "Authenticity Verification" : cfg.label,
-                                  caption: cfg.caption === "Code 128 standard machine-scannable barcode." ? "Scan to verify this document against secure database records." : cfg.caption,
+                                  label: cfg.label === "Tracking & Serial Barcode" ? "Scan Code" : cfg.label,
+                                  caption: cfg.caption === "Code 128 standard machine-scannable barcode." ? "Scan to open the linked page." : cfg.caption,
                                 })
                               }
                               className={`py-1.5 px-2 text-[11px] font-semibold border rounded-lg transition-colors cursor-pointer text-center ${
@@ -1267,8 +1303,8 @@ export default function TemplateEditorStudio({
                                 updateSectionConfig(selectedSection.id, {
                                   ...cfg,
                                   codeType: "barcode",
-                                  label: cfg.label === "Authenticity Verification" ? "Tracking & Serial Barcode" : cfg.label,
-                                  caption: cfg.caption === "Scan to verify this document against secure database records." ? "Code 128 standard machine-scannable barcode." : cfg.caption,
+                                  label: cfg.label === "Scan Code" ? "Tracking & Serial Barcode" : cfg.label,
+                                  caption: cfg.caption === "Scan to open the linked page." ? "Code 128 standard machine-scannable barcode." : cfg.caption,
                                 })
                               }
                               className={`py-1.5 px-2 text-[11px] font-semibold border rounded-lg transition-colors cursor-pointer text-center ${
@@ -1283,13 +1319,13 @@ export default function TemplateEditorStudio({
                         </div>
                         <div>
                           <label className="block text-[11px] font-semibold text-primary mb-1">
-                            {isBarcode ? "Barcode Value (Alphanumeric/Variable)" : "QR Value / Verification URL"}
+                            {isBarcode ? "Barcode Value (Alphanumeric/Variable)" : "QR Value (link or text)"}
                           </label>
                           <input
                             type="text"
                             value={cfg.value}
                             onChange={(e) => updateSectionConfig(selectedSection.id, { ...cfg, value: e.target.value })}
-                            placeholder={isBarcode ? "DOC-{{invoice_no}}" : "https://verify.domain.com/{{invoice_no}}"}
+                            placeholder={isBarcode ? "DOC-{{invoice_no}}" : "https://example.com/{{invoice_no}}"}
                             className="w-full h-8 px-2 font-mono text-terracotta bg-surface-subtle border border-theme rounded-md text-xs focus:outline-none focus:border-terracotta"
                           />
                         </div>
@@ -1338,6 +1374,41 @@ export default function TemplateEditorStudio({
                             className="w-full p-2 font-mono text-xs bg-surface-subtle border border-theme rounded-md text-primary focus:outline-none focus:border-terracotta"
                           />
                         </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* footer form */}
+                  {selectedSection.type === "footer" && (() => {
+                    const cfg = selectedSection.config as FooterConfig;
+                    return (
+                      <div className="space-y-3 text-xs">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-primary mb-1">Notes</label>
+                          <textarea
+                            rows={2}
+                            value={cfg.notes || ""}
+                            onChange={(e) => updateSectionConfig(selectedSection.id, { ...cfg, notes: e.target.value })}
+                            className="w-full p-2 text-xs bg-surface-subtle border border-theme rounded-md text-primary focus:outline-none focus:border-terracotta"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-primary mb-1">Terms (small print)</label>
+                          <textarea
+                            rows={2}
+                            value={cfg.terms || ""}
+                            onChange={(e) => updateSectionConfig(selectedSection.id, { ...cfg, terms: e.target.value })}
+                            className="w-full p-2 text-xs bg-surface-subtle border border-theme rounded-md text-primary focus:outline-none focus:border-terracotta"
+                          />
+                        </div>
+                        <label className="flex items-center gap-2 text-[11px] text-primary cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(cfg.showPageNumbers)}
+                            onChange={(e) => updateSectionConfig(selectedSection.id, { ...cfg, showPageNumbers: e.target.checked })}
+                          />
+                          Show page numbers on every page
+                        </label>
                       </div>
                     );
                   })()}
@@ -1457,7 +1528,7 @@ export default function TemplateEditorStudio({
                         key={f.key}
                         type="button"
                         onClick={() => {
-                          setTemplate((prev) => ({ ...prev, fontFamily: f.key as any }));
+                          setTemplate((prev) => ({ ...prev, fontFamily: f.key as TemplateModel["fontFamily"] }));
                           setHasUnsavedChanges(true);
                         }}
                         className={`px-2 py-2 text-xs font-semibold rounded-lg border transition-all text-center cursor-pointer ${
@@ -1576,7 +1647,7 @@ export default function TemplateEditorStudio({
                         const parsed = JSON.parse(sampleDataRaw);
                         setSampleDataRaw(JSON.stringify(parsed, null, 2));
                         setJsonError(null);
-                      } catch (e: any) {
+                      } catch {
                         setJsonError("Cannot format invalid JSON");
                       }
                     }}
