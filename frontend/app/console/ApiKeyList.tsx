@@ -116,24 +116,24 @@ export default function ApiKeyList({
 
   return (
     <div className="border border-theme bg-surface rounded-lg overflow-hidden">
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto overflow-y-hidden">
         <table className="w-full text-left text-xs border-collapse">
           <thead>
-            <tr className="border-b border-theme bg-surface-subtle text-muted uppercase text-[10px] tracking-wider">
-              <th className="py-2 px-4 font-medium">Key Name</th>
+            <tr className="border-b border-theme bg-surface-subtle/60 text-muted text-[11px]">
+              <th className="py-2 px-4 font-medium">Name</th>
               <th className="py-2 px-4 font-medium">Key</th>
               <th className="py-2 px-4 font-medium">Created</th>
-              <th className="py-2 px-4 font-medium">Last Used</th>
+              <th className="py-2 px-4 font-medium">Last used</th>
               <th className="py-2 px-4 font-medium text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-theme">
+          <tbody>
             {apiKeys.map((key) => {
               const createdDate = <LocalDate value={key.created_at} options={DATE_ONLY} />;
               const lastUsed = key.last_used_at ? <LocalDate value={key.last_used_at} options={DATE_ONLY} /> : "Never used";
 
               return (
-                <tr key={key.id} className="hover:bg-surface-subtle/40 transition-colors">
+                <tr key={key.id} className="hover:bg-surface-subtle transition-colors">
                   <td className="py-2.5 px-4">
                     <span className="font-semibold text-primary text-xs tracking-tight">
                       {key.name}

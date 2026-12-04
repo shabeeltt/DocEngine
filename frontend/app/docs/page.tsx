@@ -200,7 +200,7 @@ Package {{1}} shipped to {{2}}`}
               <table className="w-full text-left">
                 <tbody className="divide-y divide-theme">
                   {[
-                    ["Header", "Company name, document title, tagline and an optional logo (https link)."],
+                    ["Header", "Company name, document title, tagline and an optional logo (uploaded, or an https link)."],
                     ["Info grid", "Label and value pairs in 2 to 4 columns."],
                     ["Item table", "Rows from an array in your data, for example data.items. Optional total line."],
                     ["QR code / barcode", "QR code or Code 128 barcode built from text or a variable."],
@@ -215,10 +215,19 @@ Package {{1}} shipped to {{2}}`}
                 </tbody>
               </table>
             </div>
-            <p className="text-xs text-muted leading-relaxed">
-              Totals are not calculated for you. Pass the total as a variable, for example{" "}
-              <span className="font-mono">{"{{grand_total}}"}</span>.
-            </p>
+            <ul className="text-xs text-muted leading-relaxed list-disc pl-5 space-y-1">
+              <li>
+                Totals are not calculated for you. Pass the total as a variable, for example{" "}
+                <span className="font-mono">{"{{grand_total}}"}</span>.
+              </li>
+              <li>
+                Any section can be set to <span className="text-primary">Show only when</span> a variable has a value.
+                Empty, <span className="font-mono">false</span>, <span className="font-mono">no</span> and{" "}
+                <span className="font-mono">0</span> hide it, for example a paid stamp that only shows when{" "}
+                <span className="font-mono">paid</span> is <span className="font-mono">yes</span>.
+              </li>
+              <li>A template can be exported as a .json file from its card and imported again when creating a template.</li>
+            </ul>
           </section>
 
           <section id="spreadsheet-batching" className="scroll-mt-24 space-y-3">

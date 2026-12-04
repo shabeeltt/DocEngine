@@ -6,8 +6,9 @@ import { AnimatePresence, motion } from "motion/react";
 import { Check, Copy, RefreshCw, ChevronLeft, ChevronRight, ScrollText, SearchX, X } from "lucide-react";
 import EmptyState from "../components/EmptyState";
 import LocalDate from "../components/LocalDate";
+import SelectMenu from "../components/SelectMenu";
 import { useUrlParam } from "../utils/urlState";
-import { PAGE_SIZE_OPTIONS, getSavedPageSize, savePageSize } from "../utils/userPreferences";
+import { PAGE_SIZE_OPTIONS, PAGE_SIZE_COOKIE, savePreference } from "../utils/userPreferences";
 
 export interface GenerationLogRow {
   id: string;
@@ -27,6 +28,8 @@ interface GenerationLogListProps {
   logs: GenerationLogRow[];
   // every log the user has, which can be more than were loaded
   totalCount: number;
+  // rows per page saved by this browser
+  initialPageSize: number;
 }
 
 type StatusFilter = "all" | "success" | "failed";
@@ -46,9 +49,6 @@ const RANGES: Record<string, { label: string; hours: number }> = {
   "30d": { label: "Last 30 days", hours: 24 * 30 },
 };
 
-const selectClass =
-  "h-8 px-2 bg-surface border border-theme rounded-md text-xs text-primary cursor-pointer focus:outline-none focus:border-muted";
-
 const SHORT_TIME: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
 
 const filterButton = (active: boolean) =>
@@ -59,7 +59,7 @@ const filterButton = (active: boolean) =>
 const pageButton =
   "h-7 w-7 inline-flex items-center justify-center rounded-md border border-theme bg-surface text-primary hover:bg-surface-subtle disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer";
 
-export default function GenerationLogList({ logs, totalCount }: GenerationLogListProps) {
+export default function GenerationLogList({ logs, totalCount, initialPageSize }: GenerationLogListProps) {
   const router = useRouter();
   // filters and page live in the url, so a refresh or a link keeps the same view
   const [statusParam, setStatusParam] = useUrlParam("status");
@@ -124,8 +124,7 @@ export default function GenerationLogList({ logs, totalCount }: GenerationLogLis
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [selectedLog]);
 
-  // this list only mounts after the logs tab is opened, so reading the browser setting here is safe
-  const [pageSize, setPageSize] = useState(getSavedPageSize);
+  const [pageSize, setPageSize] = useState(initialPageSize);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isRefreshing, startRefresh] = useTransition();
 
@@ -142,7 +141,7 @@ export default function GenerationLogList({ logs, totalCount }: GenerationLogLis
 
   const handlePageSize = (size: number) => {
     setPageSize(size);
-    savePageSize(size);
+    savePreference(PAGE_SIZE_COOKIE, String(size));
     changePage(1);
   };
 
@@ -215,22 +214,19 @@ export default function GenerationLogList({ logs, totalCount }: GenerationLogLis
               </button>
             ))}
           </div>
-          <select value={templateParam || ""} onChange={(e) => changeTemplate(e.target.value)} className={selectClass}>
-            <option value="">All templates</option>
-            {templateOptions.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-          <select value={rangeParam && RANGES[rangeParam] ? rangeParam : ""} onChange={(e) => changeRange(e.target.value)} className={selectClass}>
-            <option value="">Any time</option>
-            {Object.entries(RANGES).map(([key, r]) => (
-              <option key={key} value={key}>
-                {r.label}
-              </option>
-            ))}
-          </select>
+          <SelectMenu
+            label="Template"
+            value={templateParam || ""}
+            onChange={changeTemplate}
+            className="max-w-48"
+            options={[{ value: "", label: "All templates" }, ...templateOptions.map((t) => ({ value: t.id, label: t.name }))]}
+          />
+          <SelectMenu
+            label="Time range"
+            value={rangeParam && RANGES[rangeParam] ? rangeParam : ""}
+            onChange={changeRange}
+            options={[{ value: "", label: "Any time" }, ...Object.entries(RANGES).map(([key, r]) => ({ value: key, label: r.label }))]}
+          />
           <div className="flex items-center gap-0.5 border border-theme rounded-md p-0.5 bg-surface-subtle">
             {(Object.keys(SOURCE_LABELS) as SourceFilter[]).map((src) => (
               <button
@@ -258,9 +254,9 @@ export default function GenerationLogList({ logs, totalCount }: GenerationLogLis
 
       {/* table */}
       <div className="border border-theme bg-surface rounded-lg overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto overflow-y-hidden">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-theme text-muted">
+            <thead className="bg-surface-subtle/60 border-b border-theme text-muted text-[11px]">
               <tr>
                 <th className="py-2 px-4 font-medium">Template</th>
                 <th className="py-2 px-4 font-medium">Source</th>
@@ -270,7 +266,7 @@ export default function GenerationLogList({ logs, totalCount }: GenerationLogLis
                 <th className="py-2 px-4 font-medium">Log id</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-theme">
+            <tbody>
               {visibleLogs.length === 0 && (
                 <tr>
                   <td colSpan={6} className="py-10 text-center text-muted">
@@ -287,19 +283,19 @@ export default function GenerationLogList({ logs, totalCount }: GenerationLogLis
                 </tr>
               )}
               {visibleLogs.map((log, idx) => (
-                // rows fade up slightly, one after another, when the page or filter changes
+                // rows fade in one after another, no movement so the table never overflows
                 <motion.tr
                   key={log.id}
-                  initial={{ opacity: 0, y: 2 }}
-                  animate={{ opacity: 1, y: 0 }}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
                   transition={{ duration: 0.12, delay: Math.min(idx, 10) * 0.01 }}
                   onClick={() => setSelectedLog(log)}
-                  className="hover:bg-surface-subtle/60 transition-colors cursor-pointer"
+                  className="hover:bg-surface-subtle transition-colors cursor-pointer"
                 >
-                  <td className="py-2 px-4 text-primary">
+                  <td className="py-2 px-4 text-primary whitespace-nowrap max-w-64 truncate">
                     {log.template_name || <span className="text-muted">Inline template</span>}
                   </td>
-                  <td className="py-2 px-4 text-muted">{SOURCE_LABELS[log.source]}</td>
+                  <td className="py-2 px-4 text-muted whitespace-nowrap">{SOURCE_LABELS[log.source]}</td>
                   <td className="py-2 px-4">
                     <span className={log.status === "success" ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}>
                       {log.status === "success" ? "Success" : "Failed"}
@@ -341,20 +337,16 @@ export default function GenerationLogList({ logs, totalCount }: GenerationLogLis
           </span>
 
           <div className="flex items-center gap-3">
-            <label className="flex items-center gap-1.5">
+            <span className="flex items-center gap-1.5">
               Rows
-              <select
-                value={pageSize}
-                onChange={(e) => handlePageSize(Number(e.target.value))}
-                className="h-7 px-1.5 bg-surface border border-theme rounded-md text-primary cursor-pointer focus:outline-none focus:border-muted"
-              >
-                {PAGE_SIZE_OPTIONS.map((size) => (
-                  <option key={size} value={size}>
-                    {size}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <SelectMenu
+                label="Rows per page"
+                size="small"
+                value={String(pageSize)}
+                onChange={(value) => handlePageSize(Number(value))}
+                options={PAGE_SIZE_OPTIONS.map((size) => ({ value: String(size), label: String(size) }))}
+              />
+            </span>
             <div className="flex items-center gap-1">
               <button
                 type="button"

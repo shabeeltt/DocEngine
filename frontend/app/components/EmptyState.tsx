@@ -11,7 +11,7 @@ interface EmptyStateProps {
 // centered message for empty lists, fills the rest of the screen so the page never looks unfinished
 export default function EmptyState({ icon: Icon, title, text, action }: EmptyStateProps) {
   return (
-    <div className="min-h-[calc(100dvh-11rem)] px-6 flex flex-col items-center justify-center text-center">
+    <div className="min-h-[calc(100dvh-8rem)] px-6 flex flex-col items-center justify-center text-center">
       <div className="w-12 h-12 rounded-xl border border-theme bg-surface flex items-center justify-center">
         <Icon className="w-5 h-5 text-muted" strokeWidth={1.75} />
       </div>

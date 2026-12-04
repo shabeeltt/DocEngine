@@ -20,6 +20,7 @@ import { isModifier } from "../../utils/keyboard";
 import { showToast } from "../../components/Toaster";
 import ShortcutHelp from "../../components/ShortcutHelp";
 import VariableField from "../../components/VariableField";
+import SelectMenu from "../../components/SelectMenu";
 import { useLeaveConfirm } from "../../utils/useLeaveConfirm";
 
 const BATCH_SHORTCUTS = [
@@ -445,7 +446,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
       <header className="h-12 border-b border-theme bg-surface px-4 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-20">
         <div className="flex items-center gap-3 min-w-0">
           <Link
-            href="/console"
+            href="/console?tab=templates"
             onClick={confirmLeave}
             className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:text-muted transition-colors shrink-0"
           >
@@ -578,18 +579,16 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                         <span className="font-mono text-primary">{variable}</span>
                         {!mappedCol && <span className="text-terracotta">Not matched</span>}
                       </span>
-                      <select
+                      <SelectMenu
+                        label={`Column for ${variable}`}
                         value={mappedCol}
-                        onChange={(e) => handleMappingChange(variable, e.target.value)}
-                        className="w-full h-8 px-2 text-xs bg-surface border border-theme rounded-md text-primary focus:outline-none focus:border-muted cursor-pointer"
-                      >
-                        <option value="">Choose a column</option>
-                        {uploadedHeaders.map((header) => (
-                          <option key={header} value={header}>
-                            {header}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(value) => handleMappingChange(variable, value)}
+                        className="w-full"
+                        options={[
+                          { value: "", label: "Choose a column" },
+                          ...uploadedHeaders.map((header) => ({ value: header, label: header })),
+                        ]}
+                      />
                       {previewVal !== undefined && previewVal !== "" && (
                         <span className="block mt-1 text-[11px] text-muted truncate">
                           Row 1: <span className="font-mono">{String(previewVal)}</span>
@@ -692,7 +691,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
 
           {/* editable table */}
           {activeInputMode === "table" && (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto overflow-y-hidden">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-theme text-muted">

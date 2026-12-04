@@ -14,6 +14,7 @@ import {
 } from "../../utils/templateTypes";
 import { safeImageUrl } from "../../utils/templateCompiler";
 import VariableField from "../../components/VariableField";
+import SelectMenu from "../../components/SelectMenu";
 import { showToast } from "../../components/Toaster";
 
 interface SectionSettingsFormProps {
@@ -255,16 +256,17 @@ export default function SectionSettingsForm({ section, onChange, variables }: Se
                     className={`${smallInputClass} font-mono`}
                     title="Name of the value in each row, e.g. amount"
                   />
-                  <select
+                  <SelectMenu
+                    label="Alignment"
+                    size="small"
                     value={col.align || "left"}
-                    onChange={(e) => updateColumn(idx, { align: e.target.value as TableColumn["align"] })}
-                    className="h-7 px-1 bg-surface border border-theme rounded text-[11px] text-primary cursor-pointer focus:outline-none"
-                    title="Alignment"
-                  >
-                    <option value="left">Left</option>
-                    <option value="center">Center</option>
-                    <option value="right">Right</option>
-                  </select>
+                    onChange={(value) => updateColumn(idx, { align: value as TableColumn["align"] })}
+                    options={[
+                      { value: "left", label: "Left" },
+                      { value: "center", label: "Center" },
+                      { value: "right", label: "Right" },
+                    ]}
+                  />
                 </div>
               </div>
             ))}

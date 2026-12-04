@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import NavigationProgressBar from "./components/NavigationProgressBar";
 import Toaster from "./components/Toaster";
+import TextSelectionGuard from "./components/TextSelectionGuard";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -44,7 +45,7 @@ export default function RootLayout({
       className={`scroll-smooth ${geistSans.variable} ${geistMono.variable}`}
     >
       <head>
-        {/* script to prevent flash of wrong theme and reset scroll on refresh */}
+        {/* script to prevent flash of wrong theme or sidebar width, and reset scroll on refresh */}
         <script
           dangerouslySetInnerHTML={{
             __html: `
@@ -52,6 +53,7 @@ export default function RootLayout({
                 const saved = localStorage.getItem('docengine-theme');
                 const dark = saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches);
                 if (dark) document.documentElement.classList.add('dark');
+                if (localStorage.getItem('docengine-sidebar') === 'collapsed') document.documentElement.dataset.sidebar = 'collapsed';
               } catch {}
               try {
                 if ('scrollRestoration' in history) {
@@ -72,6 +74,7 @@ export default function RootLayout({
         </Suspense>
         {children}
         <Toaster />
+        <TextSelectionGuard />
       </body>
     </html>
   );

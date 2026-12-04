@@ -9,6 +9,7 @@ import {
   TextBlockConfig,
   FooterConfig,
   TemplateData,
+  TemplateSection,
 } from "./templateTypes";
 
 // only plain hex colors are allowed into the css, anything else falls back to the default
@@ -47,10 +48,23 @@ export function escapeHtml(value: unknown): string {
 export function extractTemplateVariables(sections?: unknown[]): string[] {
   if (!sections || !Array.isArray(sections)) return [];
   const text = JSON.stringify(sections);
-  const matches = text.match(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g);
-  if (!matches) return [];
+  const matches = text.match(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g) || [];
   const cleaned = matches.map((m) => m.replace(/[\{\}\s]/g, ""));
-  return Array.from(new Set(cleaned));
+  // a "show only when" variable is read from the data too
+  const conditions = sections
+    .map((s) => (s as TemplateSection)?.showWhen)
+    .filter((name): name is string => typeof name === "string" && name !== "");
+  return Array.from(new Set([...cleaned, ...conditions]));
+}
+
+// false when a section has a "show only when" variable and that value is empty
+export function isSectionShown(section: TemplateSection, data: TemplateData): boolean {
+  if (!section.showWhen) return true;
+  const value = data[section.showWhen];
+  if (value === undefined || value === null || value === false) return false;
+  if (Array.isArray(value)) return value.length > 0;
+  const text = String(value).trim().toLowerCase();
+  return text !== "" && text !== "false" && text !== "no" && text !== "0";
 }
 
 // helper to interpolate {{variable}} strings using provided data with strict html escaping
@@ -82,6 +96,7 @@ export async function compileTemplateToHtml(
   const renderedSections: string[] = [];
 
   for (const section of template.sections) {
+    if (!isSectionShown(section, data)) continue;
     switch (section.type) {
       case "header": {
         const cfg = section.config as HeaderConfig;

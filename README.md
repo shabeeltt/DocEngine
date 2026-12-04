@@ -6,11 +6,19 @@ A personal project built to explore a full product end to end: a visual editor, 
 
 ## What it does
 
-- **Template editor**: build a document from sections (header with logo, info grid, item table, QR code or Code 128 barcode, notes, footer with page numbers). Drag to reorder, live preview with test data, A4 or Letter, portrait or landscape.
+- **Template editor**: build a document from sections (header with logo, info grid, item table, QR code or Code 128 barcode, notes, footer with page numbers). Drag to reorder, live preview with test data, A4 or Letter, portrait or landscape, three fonts and two colors.
+  - Undo and redo, keyboard shortcuts (press `?` to list them), and variable suggestions after typing `{{`.
+  - Item table columns, info grid fields and the logo upload are edited in the side panel.
+  - Any section can be shown only when a variable has a value.
+  - The test data tab lists variables that are missing or never used.
 - **Variables**: `{{customer_name}}` or numbered `{{1}}`. Values are HTML-escaped. Missing values stay visible in the output.
-- **Spreadsheet batch**: upload `.xlsx`, `.csv` or `.json`. Columns are matched to variables, with manual override. Item tables use columns named `items.1.description`. Rows render three at a time and download as a zip.
+- **Spreadsheet batch**: upload `.xlsx`, `.csv` or `.json`, or start from a sample file with the right columns. Columns are matched to variables, with manual override. Item tables use columns named `items.1.description`. Rows render three at a time, failed rows can be retried, and files are named from a pattern like `{{invoice_no}}` before downloading as a zip.
 - **REST API**: `POST /api/generate-pdf` with a `doc_live_` API key. Keys are stored as SHA-256 hashes and shown once.
-- **Console**: templates, API keys (create, regenerate, revoke) and generation logs.
+- **Console**: a sidebar (collapses to icons, a drawer on phones) with an overview of counts, a PDFs per day chart and recent activity, plus:
+  - Templates as a compact list or cards with page thumbnails, search, sort, rename in place, duplicate, and export or import as a `.json` file.
+  - API keys: create, regenerate, revoke.
+  - Generation logs with filters, saved rows per page, and a detail panel showing why a render failed.
+  - Tabs, search and filters live in the URL, so a refresh or a shared link keeps the same view.
 
 ## Architecture
 
@@ -32,7 +40,7 @@ The template is stored as JSON sections, not raw HTML, so users cannot inject ma
 | Part | Tools |
 |---|---|
 | Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 |
-| UI | lucide-react icons, motion (drag to reorder in the editor) |
+| UI | lucide-react icons, motion (drag to reorder and list animations), Radix (accessible dropdowns and menus) |
 | Auth and database | Supabase (Postgres, row level security, email auth) |
 | Spreadsheets | SheetJS (xlsx, csv), JSZip for the batch download |
 | Codes | qrcode for QR, a small Code 128 encoder in `barcodeGenerator.ts` |
@@ -89,7 +97,7 @@ Requirements: Node 22+, a Supabase project.
 ## Tests
 
 ```bash
-cd frontend && npm test   # compiler escaping, colors, footer, spreadsheet columns, rate limiter
+cd frontend && npm test   # compiler, spreadsheet columns, rate limiter, undo, file names, variables, template files
 cd worker && npm test     # private address blocking
 ```
 

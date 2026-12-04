@@ -6,6 +6,7 @@ import { Reorder, motion } from "motion/react";
 import { ArrowLeft, ChevronDown, ChevronUp, CopyPlus, Download, GripVertical, Loader2, Plus, X } from "lucide-react";
 import SectionPreview from "../../components/SectionPreview";
 import SectionSettingsForm from "./SectionSettingsForm";
+import SelectMenu from "../../components/SelectMenu";
 import QRCode from "qrcode";
 import { generateBarcodeDataUrl } from "../../utils/barcodeGenerator";
 import { createClient } from "../../utils/supabase/client";
@@ -18,7 +19,7 @@ import {
   SECTION_LABELS,
   createSectionConfig,
 } from "../../utils/templateTypes";
-import { interpolateRawText, extractTemplateVariables } from "../../utils/templateCompiler";
+import { interpolateRawText, extractTemplateVariables, isSectionShown } from "../../utils/templateCompiler";
 import { getErrorMessage } from "../../utils/errorHelpers";
 import { useUrlParam } from "../../utils/urlState";
 import { tapFeedback } from "../../utils/tapFeedback";
@@ -255,6 +256,15 @@ export default function TemplateEditorStudio({
     );
   };
 
+  // pick the variable a section depends on, empty means always shown
+  const updateSectionShowWhen = (sectionId: string, name: string) => {
+    setHasUnsavedChanges(true);
+    setTemplate((prev) => ({
+      ...prev,
+      sections: prev.sections.map((s) => (s.id === sectionId ? { ...s, showWhen: name || undefined } : s)),
+    }));
+  };
+
   // set a new section order, used by drag and drop and the arrow buttons
   const setSections = (sections: TemplateSection[]) => {
     setHasUnsavedChanges(true);
@@ -477,7 +487,7 @@ export default function TemplateEditorStudio({
       <header className="h-12 shrink-0 border-b border-theme bg-surface px-4 flex items-center justify-between gap-3 z-30">
         <div className="flex items-center gap-3 min-w-0">
           <Link
-            href="/console"
+            href="/console?tab=templates"
             onClick={confirmLeave}
             className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:text-muted transition-colors shrink-0"
           >
@@ -682,13 +692,21 @@ export default function TemplateEditorStudio({
                     <GripVertical className="w-3 h-3" />
                     {SECTION_LABELS[section.type]}
                   </span>
-                  <SectionPreview
-                    section={section}
-                    data={sampleData}
-                    codeImage={qrPreviews[section.id]}
-                    primaryColor={primaryColor}
-                    accentColor={accentColor}
-                  />
+                  {/* a hidden section stays editable here, faded, but is left out of the pdf */}
+                  <div className={isSectionShown(section, sampleData) ? "" : "opacity-35"}>
+                    <SectionPreview
+                      section={section}
+                      data={sampleData}
+                      codeImage={qrPreviews[section.id]}
+                      primaryColor={primaryColor}
+                      accentColor={accentColor}
+                    />
+                  </div>
+                  {!isSectionShown(section, sampleData) && (
+                    <span className="absolute top-1.5 right-2 bg-white border border-[#E5E5E2] text-slate-500 rounded px-1.5 text-[10px]">
+                      Hidden, {section.showWhen} is empty
+                    </span>
+                  )}
                 </Reorder.Item>
               ))}
             </Reorder.Group>
@@ -729,6 +747,20 @@ export default function TemplateEditorStudio({
                     onChange={(config) => updateSectionConfig(selectedSection.id, config)}
                     variables={variableNames}
                   />
+
+                  <div className="pt-3 border-t border-theme">
+                    <label className="block text-[11px] font-medium text-muted mb-1">Show only when</label>
+                    <SelectMenu
+                      label="Show only when"
+                      value={selectedSection.showWhen || ""}
+                      onChange={(value) => updateSectionShowWhen(selectedSection.id, value)}
+                      className="w-full"
+                      options={[
+                        { value: "", label: "Always" },
+                        ...variableNames.map((name) => ({ value: name, label: `${name} has a value` })),
+                      ]}
+                    />
+                  </div>
                 </div>
               ) : (
                 <div className="text-center py-12 px-4 space-y-3">

@@ -76,6 +76,8 @@ export interface TemplateSection {
   id: string;
   type: SectionType;
   title?: string;
+  // variable name: the section only shows when this value is filled in
+  showWhen?: string;
   config: SectionConfig;
 }
 

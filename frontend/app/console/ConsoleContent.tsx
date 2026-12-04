@@ -1,11 +1,12 @@
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import { cookies } from "next/headers";
 import { createClient } from "../utils/supabase/server";
-import ConsoleHeader from "./ConsoleHeader";
 import ConsoleClient from "./ConsoleClient";
 import { TemplateRow } from "./TemplateList";
 import { GenerationLogRow } from "./GenerationLogList";
 import { ApiKeyRow } from "../utils/apiKeyHelpers";
+import { PAGE_SIZE_COOKIE, TEMPLATE_VIEW_COOKIE, readPageSize, readTemplateView } from "../utils/userPreferences";
 
 // how many recent logs the console loads
 const LOG_LIMIT = 500;
@@ -54,21 +55,20 @@ export default async function ConsoleContent() {
     template_name: l.template_id ? templateMap.get(l.template_id) || null : null,
   }));
 
+  // list or grid and rows per page, as this browser last left them
+  const cookieStore = await cookies();
+
   return (
-    <div className="min-h-screen bg-page flex flex-col font-sans">
-      <ConsoleHeader
-        userName={user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split("@")[0]}
-        userEmail={user.email || "User"}
-      />
-      <main className="flex-1 w-full px-4 sm:px-6 lg:px-10 py-4">
-        <ConsoleClient
-          initialTemplates={(templates as TemplateRow[]) || []}
-          initialApiKeys={(apiKeys as ApiKeyRow[]) || []}
-          initialLogs={formattedLogs}
-          totalLogCount={totalLogCount ?? formattedLogs.length}
-          userId={user.id}
-        />
-      </main>
-    </div>
+    <ConsoleClient
+      initialTemplates={(templates as TemplateRow[]) || []}
+      initialApiKeys={(apiKeys as ApiKeyRow[]) || []}
+      initialLogs={formattedLogs}
+      totalLogCount={totalLogCount ?? formattedLogs.length}
+      userId={user.id}
+      userName={user.user_metadata?.full_name || user.user_metadata?.name}
+      userEmail={user.email || "User"}
+      initialTemplateView={readTemplateView(cookieStore.get(TEMPLATE_VIEW_COOKIE)?.value)}
+      initialPageSize={readPageSize(cookieStore.get(PAGE_SIZE_COOKIE)?.value)}
+    />
   );
 }

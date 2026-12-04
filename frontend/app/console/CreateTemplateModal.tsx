@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { Loader2, Upload, X } from "lucide-react";
 import { createClient } from "../utils/supabase/client";
 import {
   CERTIFICATE_TEMPLATE,
@@ -11,6 +11,7 @@ import {
   TemplateModel,
 } from "../utils/templateTypes";
 import { getErrorMessage } from "../utils/errorHelpers";
+import { parseTemplateFile } from "../utils/templateFile";
 
 interface CreateTemplateModalProps {
   isOpen: boolean;
@@ -52,6 +53,8 @@ export default function CreateTemplateModal({
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
+  // a template read from an exported .json file, used instead of a preset
+  const [imported, setImported] = useState<{ fileName: string; template: TemplateModel } | null>(null);
   const busy = loading || isPending;
 
   // reset the form each time the modal opens
@@ -65,6 +68,7 @@ export default function CreateTemplateModal({
       setLoading(false);
       setError(null);
       setNameError(null);
+      setImported(null);
     }
   }
 
@@ -82,6 +86,22 @@ export default function CreateTemplateModal({
 
   if (!isOpen) return null;
 
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setError(null);
+    try {
+      const template = parseTemplateFile(await file.text());
+      setImported({ fileName: file.name, template });
+      setPageSize(template.pageSize);
+      if (!name.trim() && template.name) setName(template.name);
+      setNameError(null);
+    } catch (err) {
+      setError(getErrorMessage(err, "Could not read this file."));
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
@@ -92,7 +112,8 @@ export default function CreateTemplateModal({
     setLoading(true);
     setError(null);
 
-    const templateData: TemplateModel = { ...PRESETS[preset].template, name: name.trim(), pageSize };
+    const start = imported ? imported.template : PRESETS[preset].template;
+    const templateData: TemplateModel = { ...start, name: name.trim(), pageSize };
 
     try {
       const supabase = createClient();
@@ -108,6 +129,7 @@ export default function CreateTemplateModal({
             sections: templateData.sections,
             primaryColor: templateData.primaryColor,
             accentColor: templateData.accentColor,
+            fontFamily: templateData.fontFamily || "sans",
           },
           sample_data: templateData.sampleData,
         })
@@ -135,7 +157,7 @@ export default function CreateTemplateModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <div className="w-full max-w-lg border border-theme bg-surface rounded-md p-6 shadow-xl">
+      <div className="w-full max-w-lg border border-theme bg-surface rounded-lg p-6 shadow-xl">
         <div className="flex items-center justify-between mb-5">
           <h2 className="text-base font-semibold text-primary tracking-tight">
             Create Document Template
@@ -176,21 +198,47 @@ export default function CreateTemplateModal({
             <label className="block text-xs font-semibold text-primary mb-1.5">
               Start from
             </label>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              {(Object.keys(PRESETS) as PresetKey[]).map((key) => (
+            {imported ? (
+              <div className="p-3 border border-muted bg-surface-subtle rounded-md text-xs flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="font-medium text-primary truncate">{imported.fileName}</div>
+                  <div className="text-[11px] text-muted mt-0.5">
+                    {imported.template.sections.length} sections from an exported file
+                  </div>
+                </div>
                 <button
-                  key={key}
                   type="button"
-                  onClick={() => setPreset(key)}
-                  className={`p-3 text-left border rounded-md transition-colors cursor-pointer ${
-                    preset === key ? "border-muted bg-surface-subtle" : "border-theme bg-surface hover:bg-surface-subtle"
-                  }`}
+                  onClick={() => setImported(null)}
+                  className="p-1 rounded text-muted hover:text-primary cursor-pointer"
+                  aria-label="Use a starting template instead"
                 >
-                  <div className="font-medium text-primary">{PRESETS[key].label}</div>
-                  <div className="text-[11px] text-muted mt-0.5">{PRESETS[key].text}</div>
+                  <X className="w-3.5 h-3.5" />
                 </button>
-              ))}
-            </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                {(Object.keys(PRESETS) as PresetKey[]).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setPreset(key)}
+                    className={`p-3 text-left border rounded-md transition-colors cursor-pointer ${
+                      preset === key ? "border-muted bg-surface-subtle" : "border-theme bg-surface hover:bg-surface-subtle"
+                    }`}
+                  >
+                    <div className="font-medium text-primary">{PRESETS[key].label}</div>
+                    <div className="text-[11px] text-muted mt-0.5">{PRESETS[key].text}</div>
+                  </button>
+                ))}
+              </div>
+            )}
+            {!imported && (
+              <label className="mt-2 inline-flex items-center gap-1.5 text-[11px] text-muted hover:text-primary cursor-pointer transition-colors">
+                <Upload className="w-3 h-3" />
+                Or import an exported .json file
+                <input type="file" accept=".json,application/json" onChange={handleImportFile} className="hidden" />
+              </label>
+            )}
           </div>
 
           <div>

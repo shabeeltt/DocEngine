@@ -1,21 +1,17 @@
 "use client";
 
+// switch between light and dark and remember it in this browser
+export function toggleTheme() {
+  const nextTheme = document.documentElement.classList.contains("dark") ? "light" : "dark";
+  document.documentElement.classList.toggle("dark", nextTheme === "dark");
+  try {
+    localStorage.setItem("docengine-theme", nextTheme);
+  } catch {}
+}
+
 // clean theme toggle using sun/moon icons with local storage sync
 export default function ThemeToggle() {
-  const toggle = () => {
-    const currentlyDark = document.documentElement.classList.contains("dark");
-    const nextTheme = currentlyDark ? "light" : "dark";
-
-    if (nextTheme === "dark") {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-    }
-
-    try {
-      localStorage.setItem("docengine-theme", nextTheme);
-    } catch {}
-  };
+  const toggle = toggleTheme;
 
   return (
     <button
