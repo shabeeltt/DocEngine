@@ -206,6 +206,7 @@ export async function POST(req: NextRequest) {
           source: logSource,
           status: "failed",
           durationMs: Date.now() - startTime,
+          errorMessage: `Worker error ${workerResponse.status}: ${errorText}`,
         });
         return NextResponse.json(
           { error: `Worker rendering failed: ${errorText}` },
@@ -239,6 +240,7 @@ export async function POST(req: NextRequest) {
         source: logSource,
         status: "failed",
         durationMs: Date.now() - startTime,
+        errorMessage: "Could not reach the PDF worker.",
       });
       return NextResponse.json(
         {
@@ -257,6 +259,7 @@ export async function POST(req: NextRequest) {
         source: logSource,
         status: "failed",
         durationMs: Date.now() - startTime,
+        errorMessage: "The template could not be compiled.",
       });
     }
     return NextResponse.json(

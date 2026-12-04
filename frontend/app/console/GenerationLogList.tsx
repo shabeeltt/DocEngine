@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useMemo, useTransition } from "react";
+import { useState, useMemo, useTransition, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "motion/react";
-import { Check, Copy, RefreshCw, ChevronLeft, ChevronRight, ScrollText, SearchX } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { Check, Copy, RefreshCw, ChevronLeft, ChevronRight, ScrollText, SearchX, X } from "lucide-react";
 import EmptyState from "../components/EmptyState";
+import LocalDate from "../components/LocalDate";
 import { useUrlParam } from "../utils/urlState";
 import { PAGE_SIZE_OPTIONS, getSavedPageSize, savePageSize } from "../utils/userPreferences";
 
@@ -16,6 +17,8 @@ export interface GenerationLogRow {
   source: "api" | "excel_batch" | "preview";
   status: "success" | "failed";
   duration_ms: number | null;
+  // why it failed, empty for successful renders and older logs
+  error_message?: string | null;
   created_at: string;
 }
 
@@ -36,6 +39,18 @@ const SOURCE_LABELS: Record<SourceFilter, string> = {
   preview: "Editor",
 };
 
+// date ranges for the time filter, in hours
+const RANGES: Record<string, { label: string; hours: number }> = {
+  "24h": { label: "Last 24 hours", hours: 24 },
+  "7d": { label: "Last 7 days", hours: 24 * 7 },
+  "30d": { label: "Last 30 days", hours: 24 * 30 },
+};
+
+const selectClass =
+  "h-8 px-2 bg-surface border border-theme rounded-md text-xs text-primary cursor-pointer focus:outline-none focus:border-muted";
+
+const SHORT_TIME: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
+
 const filterButton = (active: boolean) =>
   `h-7 px-2.5 rounded text-xs font-medium transition-colors cursor-pointer ${
     active ? "bg-surface text-primary" : "text-muted hover:text-primary"
@@ -54,6 +69,12 @@ export default function GenerationLogList({ logs, totalCount }: GenerationLogLis
   const sourceFilter: SourceFilter =
     sourceParam && sourceParam in SOURCE_LABELS ? (sourceParam as SourceFilter) : "all";
   const page = Math.max(1, Number(pageParam) || 1);
+  const [templateParam, setTemplateParam] = useUrlParam("template");
+  const [rangeParam, setRangeParam] = useUrlParam("range");
+  const range = rangeParam && RANGES[rangeParam] ? RANGES[rangeParam] : null;
+  // time the list was opened, the date filter counts back from here
+  const [openedAt] = useState(() => Date.now());
+  const [selectedLog, setSelectedLog] = useState<GenerationLogRow | null>(null);
 
   const changePage = (value: number) => setPageParam(value > 1 ? String(value) : null);
 
@@ -66,6 +87,42 @@ export default function GenerationLogList({ logs, totalCount }: GenerationLogLis
     setSourceParam(value === "all" ? null : value);
     changePage(1);
   };
+
+  const changeTemplate = (value: string) => {
+    setTemplateParam(value || null);
+    changePage(1);
+  };
+
+  const changeRange = (value: string) => {
+    setRangeParam(value || null);
+    changePage(1);
+  };
+
+  const clearFilters = () => {
+    changeStatus("all");
+    changeSource("all");
+    changeTemplate("");
+    changeRange("");
+  };
+
+  // templates that appear in the logs, for the template filter
+  const templateOptions = useMemo(() => {
+    const names = new Map<string, string>();
+    logs.forEach((log) => {
+      if (log.template_id) names.set(log.template_id, log.template_name || "Deleted template");
+    });
+    return Array.from(names, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [logs]);
+
+  // close the detail panel with escape
+  useEffect(() => {
+    if (!selectedLog) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelectedLog(null);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedLog]);
 
   // this list only mounts after the logs tab is opened, so reading the browser setting here is safe
   const [pageSize, setPageSize] = useState(getSavedPageSize);
@@ -100,15 +157,16 @@ export default function GenerationLogList({ logs, totalCount }: GenerationLogLis
     };
   }, [logs]);
 
-  const filteredLogs = useMemo(
-    () =>
-      logs.filter(
-        (log) =>
-          (statusFilter === "all" || log.status === statusFilter) &&
-          (sourceFilter === "all" || log.source === sourceFilter)
-      ),
-    [logs, statusFilter, sourceFilter]
-  );
+  const filteredLogs = useMemo(() => {
+    const since = range ? openedAt - range.hours * 60 * 60 * 1000 : 0;
+    return logs.filter(
+      (log) =>
+        (statusFilter === "all" || log.status === statusFilter) &&
+        (sourceFilter === "all" || log.source === sourceFilter) &&
+        (!templateParam || log.template_id === templateParam) &&
+        new Date(log.created_at).getTime() >= since
+    );
+  }, [logs, statusFilter, sourceFilter, templateParam, range, openedAt]);
 
   const totalPages = Math.max(1, Math.ceil(filteredLogs.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -131,7 +189,7 @@ export default function GenerationLogList({ logs, totalCount }: GenerationLogLis
       {/* stats */}
       <div className="grid grid-cols-3 divide-x divide-theme border border-theme bg-surface rounded-lg">
         {[
-          { label: "Generations", value: totalCount.toLocaleString() },
+          { label: "Generations", value: totalCount.toLocaleString("en-US") },
           { label: isPartial ? `Success rate, last ${logs.length}` : "Success rate", value: stats.successRate },
           { label: isPartial ? `Average render, last ${logs.length}` : "Average render", value: stats.averageRender },
         ].map((item) => (
@@ -157,6 +215,22 @@ export default function GenerationLogList({ logs, totalCount }: GenerationLogLis
               </button>
             ))}
           </div>
+          <select value={templateParam || ""} onChange={(e) => changeTemplate(e.target.value)} className={selectClass}>
+            <option value="">All templates</option>
+            {templateOptions.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+          <select value={rangeParam && RANGES[rangeParam] ? rangeParam : ""} onChange={(e) => changeRange(e.target.value)} className={selectClass}>
+            <option value="">Any time</option>
+            {Object.entries(RANGES).map(([key, r]) => (
+              <option key={key} value={key}>
+                {r.label}
+              </option>
+            ))}
+          </select>
           <div className="flex items-center gap-0.5 border border-theme rounded-md p-0.5 bg-surface-subtle">
             {(Object.keys(SOURCE_LABELS) as SourceFilter[]).map((src) => (
               <button
@@ -204,10 +278,7 @@ export default function GenerationLogList({ logs, totalCount }: GenerationLogLis
                     No logs match these filters.
                     <button
                       type="button"
-                      onClick={() => {
-                        changeStatus("all");
-                        changeSource("all");
-                      }}
+                      onClick={clearFilters}
                       className="block mx-auto mt-2 text-primary underline underline-offset-2 cursor-pointer"
                     >
                       Clear filters
@@ -222,7 +293,8 @@ export default function GenerationLogList({ logs, totalCount }: GenerationLogLis
                   initial={{ opacity: 0, y: 2 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.12, delay: Math.min(idx, 10) * 0.01 }}
-                  className="hover:bg-surface-subtle/60 transition-colors"
+                  onClick={() => setSelectedLog(log)}
+                  className="hover:bg-surface-subtle/60 transition-colors cursor-pointer"
                 >
                   <td className="py-2 px-4 text-primary">
                     {log.template_name || <span className="text-muted">Inline template</span>}
@@ -237,17 +309,15 @@ export default function GenerationLogList({ logs, totalCount }: GenerationLogLis
                     {typeof log.duration_ms === "number" ? `${log.duration_ms} ms` : "-"}
                   </td>
                   <td className="py-2 px-4 text-muted whitespace-nowrap tabular-nums">
-                    {new Date(log.created_at).toLocaleString(undefined, {
-                      month: "short",
-                      day: "numeric",
-                      hour: "numeric",
-                      minute: "2-digit",
-                    })}
+                    <LocalDate value={log.created_at} options={SHORT_TIME} />
                   </td>
                   <td className="py-2 px-4">
                     <button
                       type="button"
-                      onClick={() => handleCopyId(log.id)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleCopyId(log.id);
+                      }}
                       className="inline-flex items-center gap-1 font-mono text-[11px] text-muted hover:text-primary cursor-pointer"
                       title="Copy the full log id"
                     >
@@ -267,7 +337,7 @@ export default function GenerationLogList({ logs, totalCount }: GenerationLogLis
             {filteredLogs.length === 0
               ? "0 logs"
               : `${firstIndex + 1}-${Math.min(firstIndex + pageSize, filteredLogs.length)} of ${filteredLogs.length}`}
-            {isPartial && ` (latest ${logs.length} of ${totalCount.toLocaleString()} loaded)`}
+            {isPartial && ` (latest ${logs.length} of ${totalCount.toLocaleString("en-US")} loaded)`}
           </span>
 
           <div className="flex items-center gap-3">
@@ -311,6 +381,67 @@ export default function GenerationLogList({ logs, totalCount }: GenerationLogLis
           </div>
         </div>
       </div>
+
+      {/* detail panel for one log, opened by clicking a row */}
+      <AnimatePresence>
+        {selectedLog && (
+          <motion.div
+            className="fixed inset-0 z-50 bg-black/30"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.15 }}
+            onClick={() => setSelectedLog(null)}
+          >
+            <motion.aside
+              initial={{ x: 24, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: 24, opacity: 0 }}
+              transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="absolute right-0 top-0 h-full w-full sm:w-96 bg-surface border-l border-theme shadow-xl p-5 overflow-y-auto"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-primary">Generation</h3>
+                <button
+                  type="button"
+                  onClick={() => setSelectedLog(null)}
+                  className="p-1 rounded text-muted hover:text-primary hover:bg-surface-subtle cursor-pointer"
+                  aria-label="Close"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <dl className="mt-4 divide-y divide-theme text-xs">
+                {([
+                  ["Status", selectedLog.status === "success" ? "Success" : "Failed"],
+                  ["Template", selectedLog.template_name || "Inline template"],
+                  ["Source", SOURCE_LABELS[selectedLog.source]],
+                  ["Duration", typeof selectedLog.duration_ms === "number" ? `${selectedLog.duration_ms} ms` : "-"],
+                  ["Time", <LocalDate key="time" value={selectedLog.created_at} />],
+                  ["Log id", selectedLog.id],
+                  ["Template id", selectedLog.template_id || "-"],
+                ] as [string, React.ReactNode][]).map(([label, value]) => (
+                  <div key={label} className="py-2 flex justify-between gap-4">
+                    <dt className="text-muted shrink-0">{label}</dt>
+                    <dd className="text-primary text-right break-all">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              {selectedLog.status === "failed" && (
+                <div className="mt-4">
+                  <div className="text-xs text-muted mb-1">Error</div>
+                  <p className="text-xs text-red-600 dark:text-red-400 bg-surface-subtle border border-theme rounded-md p-2.5 font-mono break-words whitespace-pre-wrap">
+                    {selectedLog.error_message || "No error message was saved for this log."}
+                  </p>
+                </div>
+              )}
+            </motion.aside>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

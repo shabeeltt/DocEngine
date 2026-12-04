@@ -7,8 +7,8 @@ import {
   TextBlockConfig,
   FooterConfig,
   TemplateData,
-} from "../../utils/templateTypes";
-import { interpolateRawText, safeImageUrl } from "../../utils/templateCompiler";
+} from "../utils/templateTypes";
+import { interpolateRawText, safeImageUrl } from "../utils/templateCompiler";
 
 interface SectionPreviewProps {
   section: TemplateSection;

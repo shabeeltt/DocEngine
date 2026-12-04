@@ -10,6 +10,8 @@
 
 html {
   scroll-behavior: smooth;
+  /* always keep room for the scrollbar, so it appearing or going away never shifts the page */
+  scrollbar-gutter: stable;
 }
 
 :root {

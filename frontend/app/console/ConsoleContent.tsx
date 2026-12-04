@@ -34,11 +34,12 @@ export default async function ConsoleContent() {
     .select("id, user_id, name, key_prefix, created_at, last_used_at")
     .order("created_at", { ascending: false });
 
-  // latest logs in one request, plus the true total. paging and filters then run in the
+  // latest logs in one request, plus the true total. "*" so it works with or without
+  // the optional error_message column. paging and filters then run in the
   // browser, so switching pages never hits the database again.
   const { data: logsData, count: totalLogCount } = await supabase
     .from("generation_logs")
-    .select("id, user_id, template_id, source, status, duration_ms, created_at", { count: "exact" })
+    .select("*", { count: "exact" })
     .order("created_at", { ascending: false })
     .limit(LOG_LIMIT);
 

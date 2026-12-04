@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import NavigationProgressBar from "./components/NavigationProgressBar";
+import Toaster from "./components/Toaster";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -70,6 +71,7 @@ export default function RootLayout({
           <NavigationProgressBar />
         </Suspense>
         {children}
+        <Toaster />
       </body>
     </html>
   );

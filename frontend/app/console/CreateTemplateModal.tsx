@@ -4,7 +4,12 @@ import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { createClient } from "../utils/supabase/client";
-import { DEFAULT_INVOICE_TEMPLATE, TemplateModel } from "../utils/templateTypes";
+import {
+  CERTIFICATE_TEMPLATE,
+  DEFAULT_INVOICE_TEMPLATE,
+  PACKING_SLIP_TEMPLATE,
+  TemplateModel,
+} from "../utils/templateTypes";
 import { getErrorMessage } from "../utils/errorHelpers";
 
 interface CreateTemplateModalProps {
@@ -13,6 +18,27 @@ interface CreateTemplateModalProps {
   userId: string;
 }
 
+// starting points offered when creating a template
+const BLANK_TEMPLATE: TemplateModel = {
+  name: "",
+  description: "",
+  pageSize: "A4",
+  orientation: "portrait",
+  primaryColor: "#2A3B5F",
+  accentColor: "#D98F56",
+  sections: [{ id: "sec_header", type: "header", config: { companyName: "Acme Corp", documentTitle: "DOCUMENT" } }],
+  sampleData: {},
+};
+
+const PRESETS = {
+  invoice: { label: "Invoice", text: "Items, total and a QR code", template: DEFAULT_INVOICE_TEMPLATE },
+  certificate: { label: "Certificate", text: "Landscape, with a verify QR", template: CERTIFICATE_TEMPLATE },
+  packing_slip: { label: "Packing slip", text: "Items and a tracking barcode", template: PACKING_SLIP_TEMPLATE },
+  blank: { label: "Blank", text: "Just a header", template: BLANK_TEMPLATE },
+};
+
+type PresetKey = keyof typeof PRESETS;
+
 export default function CreateTemplateModal({
   isOpen,
   onClose,
@@ -20,7 +46,7 @@ export default function CreateTemplateModal({
 }: CreateTemplateModalProps) {
   const router = useRouter();
   const [name, setName] = useState("");
-  const [preset, setPreset] = useState<"invoice" | "blank">("invoice");
+  const [preset, setPreset] = useState<PresetKey>("invoice");
   const [pageSize, setPageSize] = useState<"A4" | "Letter">("A4");
   const [loading, setLoading] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -66,32 +92,7 @@ export default function CreateTemplateModal({
     setLoading(true);
     setError(null);
 
-    const templateData: TemplateModel =
-      preset === "invoice"
-        ? {
-            ...DEFAULT_INVOICE_TEMPLATE,
-            name: name.trim(),
-            pageSize,
-          }
-        : {
-            name: name.trim(),
-            description: "Custom document layout",
-            pageSize,
-            orientation: "portrait",
-            primaryColor: "#2A3B5F",
-            accentColor: "#D98F56",
-            sections: [
-              {
-                id: "sec_header",
-                type: "header",
-                config: {
-                  companyName: "Acme Corp",
-                  documentTitle: name.trim().toUpperCase(),
-                },
-              },
-            ],
-            sampleData: {},
-          };
+    const templateData: TemplateModel = { ...PRESETS[preset].template, name: name.trim(), pageSize };
 
     try {
       const supabase = createClient();
@@ -102,8 +103,12 @@ export default function CreateTemplateModal({
           name: name.trim(),
           description: templateData.description || "",
           page_size: pageSize,
-          orientation: "portrait",
-          schema_json: { sections: templateData.sections },
+          orientation: templateData.orientation,
+          schema_json: {
+            sections: templateData.sections,
+            primaryColor: templateData.primaryColor,
+            accentColor: templateData.accentColor,
+          },
           sample_data: templateData.sampleData,
         })
         .select()
@@ -169,44 +174,28 @@ export default function CreateTemplateModal({
 
           <div>
             <label className="block text-xs font-semibold text-primary mb-1.5">
-              Starting Preset
+              Start from
             </label>
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <button
-                type="button"
-                onClick={() => setPreset("invoice")}
-                className={`p-3.5 flex flex-col justify-start items-start text-left h-full border rounded-md transition-colors cursor-pointer ${
-                  preset === "invoice"
-                    ? "border-terracotta bg-surface-subtle"
-                    : "border-theme bg-surface hover:border-terracotta/50"
-                }`}
-              >
-                <div className="font-semibold text-primary">Invoice with QR</div>
-                <div className="text-[11px] text-muted mt-1.5 leading-normal">
-                  Pre-configured line items table, metadata grid, and verification QR code.
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPreset("blank")}
-                className={`p-3.5 flex flex-col justify-start items-start text-left h-full border rounded-md transition-colors cursor-pointer ${
-                  preset === "blank"
-                    ? "border-terracotta bg-surface-subtle"
-                    : "border-theme bg-surface hover:border-terracotta/50"
-                }`}
-              >
-                <div className="font-semibold text-primary">Blank Canvas</div>
-                <div className="text-[11px] text-muted mt-1.5 leading-normal">
-                  Start with a simple minimal header section and build custom blocks.
-                </div>
-              </button>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              {(Object.keys(PRESETS) as PresetKey[]).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setPreset(key)}
+                  className={`p-3 text-left border rounded-md transition-colors cursor-pointer ${
+                    preset === key ? "border-muted bg-surface-subtle" : "border-theme bg-surface hover:bg-surface-subtle"
+                  }`}
+                >
+                  <div className="font-medium text-primary">{PRESETS[key].label}</div>
+                  <div className="text-[11px] text-muted mt-0.5">{PRESETS[key].text}</div>
+                </button>
+              ))}
             </div>
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-primary mb-1.5">
-              Page Format
+              Paper size
             </label>
             <div className="flex gap-2">
               {(["A4", "Letter"] as const).map((size) => (

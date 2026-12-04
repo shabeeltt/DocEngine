@@ -225,3 +225,128 @@ export const DEFAULT_INVOICE_TEMPLATE: TemplateModel = {
     ],
   },
 };
+
+// certificate preset, landscape, one per row of a student or staff list
+export const CERTIFICATE_TEMPLATE: TemplateModel = {
+  name: "Certificate",
+  description: "Certificate of completion with a verification QR code",
+  pageSize: "A4",
+  orientation: "landscape",
+  primaryColor: "#1E293B",
+  accentColor: "#2563EB",
+  sections: [
+    {
+      id: "sec_header",
+      type: "header",
+      config: { companyName: "{{organization}}", documentTitle: "CERTIFICATE", tagline: "of completion" },
+    },
+    {
+      id: "sec_awarded",
+      type: "text_block",
+      config: {
+        heading: "Awarded to {{recipient_name}}",
+        content: "For completing {{course_name}} on {{completion_date}}.",
+      },
+    },
+    {
+      id: "sec_details",
+      type: "metadata_grid",
+      config: {
+        columns: 2,
+        fields: [
+          { label: "Certificate no", value: "{{certificate_no}}" },
+          { label: "Issued by", value: "{{issuer_name}}" },
+        ],
+      },
+    },
+    {
+      id: "sec_verify",
+      type: "code_verification",
+      config: {
+        codeType: "qr_code",
+        value: "https://example.com/verify/{{certificate_no}}",
+        label: "Verify this certificate",
+        caption: "Scan to check it online",
+      },
+    },
+  ],
+  sampleData: {
+    organization: "Acme Academy",
+    recipient_name: "Jordan Lee",
+    course_name: "Introduction to Data Analysis",
+    completion_date: "2026-11-20",
+    certificate_no: "CERT-0001",
+    issuer_name: "Acme Academy",
+  },
+};
+
+// packing slip preset with an item table and a tracking barcode
+export const PACKING_SLIP_TEMPLATE: TemplateModel = {
+  name: "Packing slip",
+  description: "Order contents, shipping address and a tracking barcode",
+  pageSize: "A4",
+  orientation: "portrait",
+  primaryColor: "#18181B",
+  accentColor: "#059669",
+  sections: [
+    {
+      id: "sec_header",
+      type: "header",
+      config: { companyName: "Acme Supplies", documentTitle: "PACKING SLIP", tagline: "Order {{order_no}}" },
+    },
+    {
+      id: "sec_order",
+      type: "metadata_grid",
+      config: {
+        columns: 3,
+        fields: [
+          { label: "Order no", value: "{{order_no}}" },
+          { label: "Ship date", value: "{{ship_date}}" },
+          { label: "Carrier", value: "{{carrier}}" },
+          { label: "Ship to", value: "{{customer_name}}" },
+          { label: "Address", value: "{{shipping_address}}" },
+        ],
+      },
+    },
+    {
+      id: "sec_items",
+      type: "items_table",
+      config: {
+        dataKey: "items",
+        columns: [
+          { key: "sku", label: "SKU", width: "25%", align: "left" },
+          { key: "description", label: "Item", width: "55%", align: "left" },
+          { key: "quantity", label: "Qty", width: "20%", align: "right" },
+        ],
+        showTotals: false,
+      },
+    },
+    {
+      id: "sec_tracking",
+      type: "code_verification",
+      config: {
+        codeType: "barcode",
+        value: "{{tracking_no}}",
+        label: "Tracking number",
+        caption: "Scan at the depot",
+      },
+    },
+    {
+      id: "sec_footer",
+      type: "footer",
+      config: { notes: "Thank you for your order.", terms: "", showPageNumbers: false },
+    },
+  ],
+  sampleData: {
+    order_no: "ORD-1042",
+    ship_date: "2026-11-21",
+    carrier: "DHL Express",
+    customer_name: "Jordan Lee",
+    shipping_address: "12 Market Street, Springfield",
+    tracking_no: "TRK1042009",
+    items: [
+      { sku: "MUG-01", description: "Ceramic mug", quantity: 2 },
+      { sku: "TEE-03", description: "Cotton t-shirt, medium", quantity: 1 },
+    ],
+  },
+};

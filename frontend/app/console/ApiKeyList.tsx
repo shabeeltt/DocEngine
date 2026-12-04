@@ -9,11 +9,15 @@ import SecretKeyDisplayModal from "./SecretKeyDisplayModal";
 import { getErrorMessage } from "../utils/errorHelpers";
 import { KeyRound } from "lucide-react";
 import EmptyState from "../components/EmptyState";
+import LocalDate from "../components/LocalDate";
+import { showToast } from "../components/Toaster";
 
 interface ApiKeyListProps {
   apiKeys: ApiKeyRow[];
   onOpenCreate: () => void;
 }
+
+const DATE_ONLY: Intl.DateTimeFormatOptions = { year: "numeric", month: "short", day: "numeric" };
 
 export default function ApiKeyList({
   apiKeys,
@@ -51,6 +55,7 @@ export default function ApiKeyList({
         setKeyToRevoke(null);
         setIsRevoking(false);
       });
+      showToast("Key revoked");
     } catch (err) {
       console.error("Failed to revoke API key:", err);
       setRevokeError(getErrorMessage(err, "Failed to revoke API key. Please try again."));
@@ -124,18 +129,8 @@ export default function ApiKeyList({
           </thead>
           <tbody className="divide-y divide-theme">
             {apiKeys.map((key) => {
-              const createdDate = new Date(key.created_at).toLocaleDateString(undefined, {
-                year: "numeric",
-                month: "short",
-                day: "numeric",
-              });
-              const lastUsed = key.last_used_at
-                ? new Date(key.last_used_at).toLocaleDateString(undefined, {
-                    year: "numeric",
-                    month: "short",
-                    day: "numeric",
-                  })
-                : "Never used";
+              const createdDate = <LocalDate value={key.created_at} options={DATE_ONLY} />;
+              const lastUsed = key.last_used_at ? <LocalDate value={key.last_used_at} options={DATE_ONLY} /> : "Never used";
 
               return (
                 <tr key={key.id} className="hover:bg-surface-subtle/40 transition-colors">

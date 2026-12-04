@@ -4,6 +4,8 @@ import { useState, useEffect, useRef } from "react";
 import { Plus } from "lucide-react";
 import { MotionConfig } from "motion/react";
 import { setUrlParams, useUrlParam } from "../utils/urlState";
+import { isModifier, isTyping } from "../utils/keyboard";
+import ShortcutHelp from "../components/ShortcutHelp";
 import CreateTemplateModal from "./CreateTemplateModal";
 import TemplateList, { TemplateRow } from "./TemplateList";
 import ApiKeyList from "./ApiKeyList";
@@ -22,6 +24,14 @@ interface ConsoleClientProps {
 
 type Tab = "templates" | "api-keys" | "logs";
 
+const CONSOLE_SHORTCUTS = [
+  { keys: "N", action: "New template or API key" },
+  { keys: "/", action: "Search templates" },
+  { keys: "Ctrl F", action: "Search templates" },
+  { keys: "Esc", action: "Clear search" },
+  { keys: "?", action: "Show shortcuts" },
+];
+
 export default function ConsoleClient({
   initialTemplates,
   initialApiKeys,
@@ -37,31 +47,39 @@ export default function ConsoleClient({
 
   // switching tabs drops the other tab's search and filters
   const changeTab = (tab: Tab) => {
-    setUrlParams({ q: null, status: null, source: null, page: null });
+    setUrlParams({ q: null, sort: null, status: null, source: null, page: null, template: null, range: null });
     setTabParam(tab === "templates" ? null : tab);
   };
 
   const changeSearch = (text: string) => setQueryParam(text);
+  const [sortParam, setSortParam] = useUrlParam("sort");
+  const sortBy = sortParam === "name" || sortParam === "created" ? sortParam : "edited";
 
   const [isCreateTemplateOpen, setIsCreateTemplateOpen] = useState(false);
   const [isCreateKeyOpen, setIsCreateKeyOpen] = useState(false);
   const [newlyCreatedKey, setNewlyCreatedKey] = useState<{ rawKey: string; keyName: string } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  // ctrl+f / cmd+f jumps to template search instead of the browser find bar
   const showSearch = activeTab === "templates" && initialTemplates.length > 0;
+  const isModalOpen = isCreateTemplateOpen || isCreateKeyOpen || Boolean(newlyCreatedKey);
+
+  // shortcuts: ctrl+f or / focuses search, n opens the create dialog for the current tab
   useEffect(() => {
-    if (!showSearch || isCreateTemplateOpen) return;
+    if (isModalOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+      const focusSearch = (isModifier(e) && e.key.toLowerCase() === "f") || (e.key === "/" && !isTyping(e));
+      if (focusSearch && showSearch) {
         e.preventDefault();
         searchRef.current?.focus();
         searchRef.current?.select();
+      } else if (e.key.toLowerCase() === "n" && !isTyping(e) && !isModifier(e) && !e.altKey) {
+        if (activeTab === "templates") setIsCreateTemplateOpen(true);
+        if (activeTab === "api-keys") setIsCreateKeyOpen(true);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [showSearch, isCreateTemplateOpen]);
+  }, [showSearch, isModalOpen, activeTab]);
 
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: "templates", label: "Templates", count: initialTemplates.length },
@@ -93,6 +111,19 @@ export default function ConsoleClient({
           </div>
 
           <div className="sm:ml-auto sm:mb-1.5 flex items-center gap-2">
+            <ShortcutHelp shortcuts={CONSOLE_SHORTCUTS} />
+            {showSearch && (
+              <select
+                value={sortBy}
+                onChange={(e) => setSortParam(e.target.value === "edited" ? null : e.target.value)}
+                className="h-8 px-2 bg-surface border border-theme rounded-md text-xs text-primary cursor-pointer focus:outline-none focus:border-muted"
+                title="Sort templates"
+              >
+                <option value="edited">Last edited</option>
+                <option value="created">Newest</option>
+                <option value="name">Name</option>
+              </select>
+            )}
             {showSearch && (
               <div className="relative flex-1 sm:flex-none">
                 <input
@@ -141,6 +172,7 @@ export default function ConsoleClient({
               onOpenCreate={() => setIsCreateTemplateOpen(true)}
               searchQuery={searchQuery}
               onClearSearch={() => changeSearch("")}
+              sortBy={sortBy}
             />
             <CreateTemplateModal
               isOpen={isCreateTemplateOpen}

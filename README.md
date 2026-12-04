@@ -51,7 +51,7 @@ The template is stored as JSON sections, not raw HTML, so users cannot inject ma
 
 Requirements: Node 22+, a Supabase project.
 
-1. Create the tables: run `frontend/supabase/schema.sql` in the Supabase SQL editor.
+1. Create the tables: run `frontend/supabase/schema.sql` in the Supabase SQL editor. On a project created before failed logs kept their error message, also run `frontend/supabase/add-log-error-message.sql` once.
 2. Copy the env files and fill them in:
    ```bash
    cp frontend/.env.example frontend/.env.local

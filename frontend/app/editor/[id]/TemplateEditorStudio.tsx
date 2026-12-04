@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { Reorder, motion } from "motion/react";
-import { ArrowLeft, ChevronDown, ChevronUp, Download, GripVertical, Loader2, Plus, X } from "lucide-react";
-import SectionPreview from "./SectionPreview";
+import { ArrowLeft, ChevronDown, ChevronUp, CopyPlus, Download, GripVertical, Loader2, Plus, X } from "lucide-react";
+import SectionPreview from "../../components/SectionPreview";
 import SectionSettingsForm from "./SectionSettingsForm";
 import QRCode from "qrcode";
 import { generateBarcodeDataUrl } from "../../utils/barcodeGenerator";
@@ -18,16 +18,33 @@ import {
   SECTION_LABELS,
   createSectionConfig,
 } from "../../utils/templateTypes";
-import { interpolateRawText } from "../../utils/templateCompiler";
+import { interpolateRawText, extractTemplateVariables } from "../../utils/templateCompiler";
 import { getErrorMessage } from "../../utils/errorHelpers";
 import { useUrlParam } from "../../utils/urlState";
 import { tapFeedback } from "../../utils/tapFeedback";
 import { useLeaveConfirm } from "../../utils/useLeaveConfirm";
+import { useUndoHistory } from "../../utils/undoHistory";
+import { isModifier, isTyping } from "../../utils/keyboard";
+import { compareVariables } from "../../utils/templateVariables";
+import { showToast } from "../../components/Toaster";
+import ShortcutHelp from "../../components/ShortcutHelp";
 
 // reorder animation: quick and settles without bouncing
 const REORDER_TRANSITION = { duration: 0.16, ease: [0.2, 0, 0, 1] as const };
 // a dropped section springs into its slot fast instead of drifting back
 const DROP_TRANSITION = { bounceStiffness: 900, bounceDamping: 60 };
+
+const EDITOR_SHORTCUTS = [
+  { keys: "Ctrl S", action: "Save" },
+  { keys: "Ctrl Z", action: "Undo" },
+  { keys: "Ctrl Shift Z", action: "Redo" },
+  { keys: "Ctrl Enter", action: "Download PDF" },
+  { keys: "Ctrl D", action: "Duplicate section" },
+  { keys: "Alt Up / Down", action: "Move section" },
+  { keys: "Delete", action: "Remove section" },
+  { keys: "1  2  3", action: "Section, Page, Test data" },
+  { keys: "?", action: "Show shortcuts" },
+];
 
 interface TemplateEditorStudioProps {
   initialTemplate: TemplateModel & { id: string };
@@ -37,7 +54,10 @@ export default function TemplateEditorStudio({
   initialTemplate,
 }: TemplateEditorStudioProps) {
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
-  const [template, setTemplate] = useState<TemplateModel & { id: string }>(initialTemplate);
+  // every change to the template goes through the undo history
+  const templateHistory = useUndoHistory<TemplateModel & { id: string }>(initialTemplate);
+  const template = templateHistory.value;
+  const setTemplate = templateHistory.set;
   const [description, setDescription] = useState(initialTemplate.description || "");
   // our own dialog for links, the browser prompt for refresh and closing the tab
   const { confirmLeave, leaveDialog } = useLeaveConfirm(
@@ -95,9 +115,7 @@ export default function TemplateEditorStudio({
   const setActiveTab = (tab: "block" | "page" | "data") => setPanelParam(tab === "block" ? null : tab);
 
   const [isSaving, setIsSaving] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<string | null>(null);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
-  const [pdfError, setPdfError] = useState<string | null>(null);
   const [sampleDataRaw, setSampleDataRaw] = useState(JSON.stringify(sampleData, null, 2));
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [qrPreviews, setQrPreviews] = useState<Record<string, string>>({});
@@ -154,11 +172,11 @@ export default function TemplateEditorStudio({
 
   // save template schema to supabase
   const handleSave = async () => {
+    if (isSaving) return;
     setIsSaving(true);
-    setSaveStatus(null);
     try {
       const supabase = createClient();
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("templates")
         .update({
           name: template.name,
@@ -174,14 +192,16 @@ export default function TemplateEditorStudio({
           sample_data: sampleData,
           updated_at: new Date().toISOString(),
         })
-        .eq("id", template.id);
+        .eq("id", template.id)
+        .select("id");
 
       if (error) throw error;
+      // no row came back: the session ended or the template is gone, so nothing was saved
+      if (!data || data.length === 0) throw new Error("not saved, try signing in again");
       setHasUnsavedChanges(false);
-      setSaveStatus("Saved successfully.");
-      setTimeout(() => setSaveStatus(null), 3000);
+      showToast("Saved");
     } catch (err) {
-      setSaveStatus(`Failed to save: ${getErrorMessage(err, "Something went wrong.")}`);
+      showToast(`Save failed: ${getErrorMessage(err, "Something went wrong.")}`, { tone: "error" });
     } finally {
       setIsSaving(false);
     }
@@ -189,8 +209,8 @@ export default function TemplateEditorStudio({
 
   // trigger pdf generation via worker
   const handleDownloadPdf = async () => {
+    if (isGeneratingPdf) return;
     setIsGeneratingPdf(true);
-    setPdfError(null);
     try {
       const response = await fetch("/api/generate-pdf", {
         method: "POST",
@@ -216,7 +236,7 @@ export default function TemplateEditorStudio({
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
     } catch (err) {
-      setPdfError(getErrorMessage(err, "Something went wrong."));
+      showToast(getErrorMessage(err, "Could not render the PDF."), { tone: "error" });
     } finally {
       setIsGeneratingPdf(false);
     }
@@ -225,10 +245,14 @@ export default function TemplateEditorStudio({
   // update section config
   const updateSectionConfig = (sectionId: string, newConfig: SectionConfig) => {
     setHasUnsavedChanges(true);
-    setTemplate((prev) => ({
-      ...prev,
-      sections: prev.sections.map((s) => (s.id === sectionId ? { ...s, config: newConfig } : s)),
-    }));
+    // typing in one section joins into a single undo step
+    setTemplate(
+      (prev) => ({
+        ...prev,
+        sections: prev.sections.map((s) => (s.id === sectionId ? { ...s, config: newConfig } : s)),
+      }),
+      `config:${sectionId}`
+    );
   };
 
   // set a new section order, used by drag and drop and the arrow buttons
@@ -258,16 +282,56 @@ export default function TemplateEditorStudio({
     setActiveTab("block");
   };
 
-  // remove section
+  // remove a section, with an undo button in a toast instead of a confirm dialog
   const handleRemoveSection = (sectionId: string) => {
-    setHasUnsavedChanges(true);
-    setTemplate((prev) => ({
-      ...prev,
-      sections: prev.sections.filter((s) => s.id !== sectionId),
-    }));
+    const index = template.sections.findIndex((s) => s.id === sectionId);
+    const removed = template.sections[index];
+    if (!removed) return;
+    setSections(template.sections.filter((s) => s.id !== sectionId));
     if (selectedSectionId === sectionId) {
-      setSelectedSectionId(template.sections.find((s) => s.id !== sectionId)?.id || null);
+      const neighbour = template.sections[index + 1] || template.sections[index - 1];
+      setSelectedSectionId(neighbour?.id || null);
     }
+    showToast(`${SECTION_LABELS[removed.type]} removed`, {
+      action: {
+        label: "Undo",
+        onClick: () => {
+          setTemplate((prev) => {
+            const next = [...prev.sections];
+            next.splice(Math.min(index, next.length), 0, removed);
+            return { ...prev, sections: next };
+          });
+          setSelectedSectionId(removed.id);
+        },
+      },
+    });
+  };
+
+  // copy a section and place the copy right below it
+  const handleDuplicateSection = (sectionId: string) => {
+    const index = template.sections.findIndex((s) => s.id === sectionId);
+    if (index === -1) return;
+    const copy: TemplateSection = {
+      ...template.sections[index],
+      id: `sec_${crypto.randomUUID().slice(0, 8)}`,
+      config: structuredClone(template.sections[index].config),
+    };
+    const next = [...template.sections];
+    next.splice(index + 1, 0, copy);
+    setSections(next);
+    setSelectedSectionId(copy.id);
+  };
+
+  const handleUndo = () => {
+    if (!templateHistory.canUndo) return;
+    templateHistory.undo();
+    setHasUnsavedChanges(true);
+  };
+
+  const handleRedo = () => {
+    if (!templateHistory.canRedo) return;
+    templateHistory.redo();
+    setHasUnsavedChanges(true);
   };
 
   // move a section one place up or down
@@ -288,12 +352,72 @@ export default function TemplateEditorStudio({
       const parsed = JSON.parse(val);
       setSampleData(parsed);
       setJsonError(null);
-    } catch {
-      setJsonError("Invalid JSON syntax");
+    } catch (err) {
+      setJsonError(err instanceof Error ? err.message : "Invalid JSON");
     }
   };
 
+  // keyboard shortcuts. re-added on every render so the handlers always see the latest state.
+  // single keys are ignored while typing in a field.
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const typing = isTyping(e);
+      const key = e.key.toLowerCase();
+      const selectedIndex = template.sections.findIndex((s) => s.id === selectedSectionId);
+
+      if (isModifier(e) && key === "s") {
+        e.preventDefault();
+        handleSave();
+      } else if (isModifier(e) && key === "enter") {
+        e.preventDefault();
+        handleDownloadPdf();
+      } else if (typing) {
+        return;
+      } else if (isModifier(e) && (key === "y" || (key === "z" && e.shiftKey))) {
+        e.preventDefault();
+        handleRedo();
+      } else if (isModifier(e) && key === "z") {
+        e.preventDefault();
+        handleUndo();
+      } else if (isModifier(e) && key === "d" && selectedSectionId) {
+        e.preventDefault();
+        handleDuplicateSection(selectedSectionId);
+      } else if (e.altKey && (key === "arrowup" || key === "arrowdown") && selectedIndex !== -1) {
+        e.preventDefault();
+        handleMoveSection(selectedIndex, key === "arrowup" ? "up" : "down");
+      } else if ((key === "delete" || key === "backspace") && selectedSectionId) {
+        e.preventDefault();
+        handleRemoveSection(selectedSectionId);
+      } else if (!isModifier(e) && !e.altKey && ["1", "2", "3"].includes(key)) {
+        setActiveTab(key === "1" ? "block" : key === "2" ? "page" : "data");
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  });
+
   const selectedSection = template.sections.find((s) => s.id === selectedSectionId);
+
+  // names offered after typing "{{": test data keys plus variables already in the template
+  const variableNames = Array.from(
+    new Set([
+      ...Object.keys(sampleData).filter((key) => !Array.isArray(sampleData[key])),
+      ...extractTemplateVariables(template.sections),
+    ])
+  );
+  const variableCheck = compareVariables(template.sections, sampleData);
+
+  // add every missing variable to the test data with an empty value
+  const handleAddMissingVariables = () => {
+    const next = { ...sampleData };
+    variableCheck.missing.forEach((key) => {
+      next[key] = "";
+    });
+    setSampleData(next);
+    setSampleDataRaw(JSON.stringify(next, null, 2));
+    setJsonError(null);
+    setHasUnsavedChanges(true);
+  };
 
   const isLandscape = template.orientation === "landscape";
   const isA4 = template.pageSize !== "Letter";
@@ -310,6 +434,22 @@ export default function TemplateEditorStudio({
       : template.fontFamily === "mono"
       ? 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace'
       : '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
+  // fit the page to the space between the panels, or show it at its real size
+  const canvasRef = useRef<HTMLElement>(null);
+  const [canvasAreaWidth, setCanvasAreaWidth] = useState(0);
+  const [fitToScreen, setFitToScreen] = useState(true);
+  useEffect(() => {
+    const area = canvasRef.current;
+    if (!area) return;
+    const observer = new ResizeObserver(([entry]) => setCanvasAreaWidth(entry.contentRect.width));
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, []);
+  const pageWidth = parseInt(canvasWidth, 10);
+  const pageScale = fitToScreen && canvasAreaWidth > 0 ? Math.min(1, canvasAreaWidth / pageWidth) : 1;
+  // dragging on a scaled page would not follow the mouse exactly, so it only drags at full size
+  const canDragOnPage = pageScale === 1;
 
   const primaryColor = template.primaryColor || "#2A3B5F";
   const accentColor = template.accentColor || "#D98F56";
@@ -349,7 +489,7 @@ export default function TemplateEditorStudio({
             type="text"
             value={template.name}
             onChange={(e) => {
-              setTemplate((prev) => ({ ...prev, name: e.target.value }));
+              setTemplate((prev) => ({ ...prev, name: e.target.value }), "name");
               setHasUnsavedChanges(true);
             }}
             placeholder="Untitled template"
@@ -364,18 +504,19 @@ export default function TemplateEditorStudio({
           >
             {isA4 ? "A4" : "Letter"}, {isLandscape ? "landscape" : "portrait"}
           </button>
+          <button
+            type="button"
+            onClick={() => setFitToScreen(!fitToScreen)}
+            className="hidden md:inline text-xs text-muted hover:text-primary cursor-pointer tabular-nums"
+            title={fitToScreen ? "Show at real size" : "Fit to screen"}
+          >
+            {Math.round(pageScale * 100)}%
+          </button>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {pdfError ? (
-            <span className="hidden sm:inline text-xs text-red-600 truncate max-w-xs" title={pdfError}>
-              {pdfError}
-            </span>
-          ) : saveStatus ? (
-            <span className="hidden sm:inline text-xs text-muted">{saveStatus}</span>
-          ) : (
-            hasUnsavedChanges && <span className="hidden sm:inline text-xs text-muted">Unsaved changes</span>
-          )}
+          {hasUnsavedChanges && <span className="hidden sm:inline text-xs text-muted">Unsaved changes</span>}
+          <ShortcutHelp shortcuts={EDITOR_SHORTCUTS} />
           <Link href={`/batch/${template.id}`} onClick={confirmLeave} className={`${secondaryButton} hidden sm:inline-flex`}>
             Run batch
           </Link>
@@ -391,14 +532,14 @@ export default function TemplateEditorStudio({
       </header>
 
       {/* the editor needs room for three panels, so small screens get a preview only */}
-      <p className="lg:hidden px-4 py-2 text-xs text-muted border-b border-theme bg-surface">
+      <p className="md:hidden px-4 py-2 text-xs text-muted border-b border-theme bg-surface">
         Open on a larger screen to edit sections. This is a read-only preview.
       </p>
 
       {/* 3-panel workspace */}
       <div className="flex-1 flex overflow-hidden min-h-0">
         {/* left panel: block hierarchy and section inserter */}
-        <aside className="hidden lg:flex w-60 border-r border-theme bg-surface flex-col shrink-0 h-full overflow-hidden">
+        <aside className="hidden md:flex w-52 lg:w-60 border-r border-theme bg-surface flex-col shrink-0 h-full overflow-hidden">
           <div className="h-10 px-3 border-b border-theme flex items-center shrink-0 text-xs font-medium text-primary">
             Sections <span className="ml-1.5 text-muted">{template.sections.length}</span>
           </div>
@@ -464,6 +605,14 @@ export default function TemplateEditorStudio({
                     </button>
                     <button
                       type="button"
+                      onClick={() => handleDuplicateSection(section.id)}
+                      className={`${iconButton} hover:text-primary`}
+                      title="Duplicate section"
+                    >
+                      <CopyPlus className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => handleRemoveSection(section.id)}
                       className={`${iconButton} hover:text-red-600`}
                       title="Remove section"
@@ -496,13 +645,14 @@ export default function TemplateEditorStudio({
         </aside>
 
         {/* center panel: interactive document canvas with dynamic paper size, orientation, and font */}
-        <motion.main layoutScroll className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-10 flex flex-col items-center justify-start bg-page min-h-0">
+        <motion.main ref={canvasRef} layoutScroll className="flex-1 overflow-auto p-4 sm:p-6 lg:p-10 flex flex-col items-center justify-start bg-page min-h-0">
           <div
             onClick={() => setActiveTab("page")}
-            className="w-full bg-white rounded-md border border-[#DCDCDA] p-6 sm:p-10 shadow-md flex flex-col justify-between relative cursor-default"
+            className="shrink-0 bg-white rounded-md border border-[#DCDCDA] p-10 shadow-md flex flex-col justify-between relative cursor-default"
             style={{
-              maxWidth: canvasWidth,
+              width: canvasWidth,
               minHeight: canvasMinHeight,
+              zoom: pageScale,
               fontFamily: activeFontFamily,
               color: primaryColor,
             }}
@@ -512,6 +662,7 @@ export default function TemplateEditorStudio({
                 <Reorder.Item
                   key={section.id}
                   value={section}
+                  drag={canDragOnPage ? "y" : false}
                   onClick={(e) => {
                     e.stopPropagation();
                     setSelectedSectionId(section.id);
@@ -523,7 +674,7 @@ export default function TemplateEditorStudio({
                   layout="position"
                   transition={REORDER_TRANSITION}
                   whileDrag={{ scale: 1.01, zIndex: 10, boxShadow: "0 16px 40px rgba(0, 0, 0, 0.12)" }}
-                  className={`group relative rounded p-2 bg-white cursor-grab active:cursor-grabbing [&_img]:pointer-events-none ${
+                  className={`group relative rounded p-2 bg-white [&_img]:pointer-events-none ${canDragOnPage ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${
                     section.id === selectedSectionId ? "ring-1 ring-[#D98F56]" : "hover:ring-1 hover:ring-[#E5E5E2]"
                   }`}
                 >
@@ -554,7 +705,7 @@ export default function TemplateEditorStudio({
         </motion.main>
 
         {/* right panel: section properties inspector & sample data editor */}
-        <aside className="hidden lg:flex w-80 border-l border-theme bg-surface flex-col shrink-0 h-full overflow-hidden">
+        <aside className="hidden md:flex w-72 lg:w-80 border-l border-theme bg-surface flex-col shrink-0 h-full overflow-hidden">
           <div className="h-10 border-b border-theme flex shrink-0">
             <button type="button" onClick={() => setActiveTab("block")} className={panelTab(activeTab === "block")}>
               Section
@@ -576,6 +727,7 @@ export default function TemplateEditorStudio({
                   <SectionSettingsForm
                     section={selectedSection}
                     onChange={(config) => updateSectionConfig(selectedSection.id, config)}
+                    variables={variableNames}
                   />
                 </div>
               ) : (
@@ -801,11 +953,31 @@ export default function TemplateEditorStudio({
                 />
 
                 {jsonError ? (
-                  <p className="text-[11px] text-red-600 font-medium shrink-0">{jsonError}</p>
+                  <p className="text-[11px] text-red-600 shrink-0 break-words">{jsonError}</p>
                 ) : (
-                  <p className="text-[10px] text-muted shrink-0">
-                    The preview updates as you type and is saved with the template.
-                  </p>
+                  <div className="shrink-0 space-y-1 text-[11px]">
+                    {variableCheck.missing.length > 0 && (
+                      <p className="text-muted">
+                        Missing:{" "}
+                        <span className="font-mono text-terracotta">{variableCheck.missing.join(", ")}</span>{" "}
+                        <button
+                          type="button"
+                          onClick={handleAddMissingVariables}
+                          className="text-primary underline underline-offset-2 cursor-pointer"
+                        >
+                          Add
+                        </button>
+                      </p>
+                    )}
+                    {variableCheck.unused.length > 0 && (
+                      <p className="text-muted">
+                        Not used: <span className="font-mono">{variableCheck.unused.join(", ")}</span>
+                      </p>
+                    )}
+                    {variableCheck.missing.length === 0 && variableCheck.unused.length === 0 && (
+                      <p className="text-muted">Every variable has a value.</p>
+                    )}
+                  </div>
                 )}
               </div>
             )}

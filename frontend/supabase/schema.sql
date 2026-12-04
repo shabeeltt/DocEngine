@@ -72,6 +72,7 @@ create table if not exists public.generation_logs (
     source text not null check (source in ('api', 'excel_batch', 'preview')),
     status text not null check (status in ('success', 'failed')),
     duration_ms integer,
+    error_message text,
     created_at timestamptz default now() not null
 );
 

@@ -15,7 +15,18 @@ import {
 } from "../../utils/SpreadsheetFileParser";
 import { ArrowLeft, Download, Loader2, Upload } from "lucide-react";
 import { getErrorMessage } from "../../utils/errorHelpers";
+import { buildFileName, defaultFileNamePattern, makeFileNamesUnique } from "../../utils/fileNames";
+import { isModifier } from "../../utils/keyboard";
+import { showToast } from "../../components/Toaster";
+import ShortcutHelp from "../../components/ShortcutHelp";
+import VariableField from "../../components/VariableField";
 import { useLeaveConfirm } from "../../utils/useLeaveConfirm";
+
+const BATCH_SHORTCUTS = [
+  { keys: "Ctrl U", action: "Upload file" },
+  { keys: "Ctrl Enter", action: "Generate PDFs" },
+  { keys: "?", action: "Show shortcuts" },
+];
 
 interface BatchGeneratorStudioProps {
   template: TemplateModel & { id: string };
@@ -99,6 +110,9 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
   const [activeApiView, setActiveApiView] = useState(false);
   const cancelBatchRef = useRef(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  // pdf file names, e.g. "{{invoice_no}}" or "{{customer_name}}-{{row}}"
+  const [fileNamePattern, setFileNamePattern] = useState(() => defaultFileNamePattern(variables));
   const createdUrlsRef = useRef<string[]>([]);
 
   // revoke all object urls on unmount to avoid memory leaks
@@ -275,21 +289,22 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
     cancelBatchRef.current = true;
   };
 
-  // run batch generation three rows at a time, with cancellation support
-  const handleStartBatch = async () => {
-    if (records.length === 0) return;
+  // render rows three at a time, with stop support. onlyFailed retries just the rows that failed.
+  const handleStartBatch = async (onlyFailed = false) => {
+    if (records.length === 0 || isProcessingBatch) return;
+    const updated = [...records];
+    const queue = updated.map((_, i) => i).filter((i) => !onlyFailed || updated[i].status === "failed");
+    if (queue.length === 0) return;
+
     cancelBatchRef.current = false;
     setIsProcessingBatch(true);
-    setBatchProgress({ current: 0, total: records.length });
-
-    const updated = [...records];
-    let nextIndex = 0;
+    setBatchProgress({ current: 0, total: queue.length });
     let doneCount = 0;
 
-    // each runner takes the next pending row until none are left
+    // each runner takes the next row from the queue until none are left
     const runner = async () => {
-      while (nextIndex < updated.length && !cancelBatchRef.current) {
-        const i = nextIndex++;
+      while (queue.length > 0 && !cancelBatchRef.current) {
+        const i = queue.shift()!;
         updated[i] = { ...updated[i], status: "generating", error: undefined };
         setRecords([...updated]);
 
@@ -301,7 +316,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
         }
 
         doneCount++;
-        setBatchProgress({ current: doneCount, total: updated.length });
+        setBatchProgress({ current: doneCount, total: doneCount + queue.length });
         setRecords([...updated]);
       }
     };
@@ -310,6 +325,8 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
     await Promise.all([runner(), runner(), runner()]);
 
     setIsProcessingBatch(false);
+    const failed = updated.filter((r) => r.status === "failed").length;
+    if (failed > 0) showToast(`${failed} ${failed === 1 ? "row" : "rows"} failed`, { tone: "error" });
   };
 
   // 1-click download all ready pdfs as a single zip archive
@@ -319,30 +336,18 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
 
     setIsPackagingZip(true);
     try {
-      const usedFilenames = new Map<string, number>();
-      const zipItems = readyItems.map((rec, idx) => {
-        const docIdentifier = rec.data.invoice_no || rec.data.id || `${idx + 1}`;
-        const safeDocId = String(docIdentifier).replace(/[^a-zA-Z0-9_-]/g, "_");
-        const safeName = template.name.toLowerCase().replace(/[^a-z0-9]/g, "-");
-        
-        let candidateName = `${safeName}-${safeDocId}.pdf`;
-        const count = usedFilenames.get(candidateName) || 0;
-        usedFilenames.set(candidateName, count + 1);
-
-        if (count > 0) {
-          candidateName = `${safeName}-${safeDocId}-${idx + 1}.pdf`;
-        }
-
-        return {
-          filename: candidateName,
-          blob: rec.blob!,
-        };
-      });
+      const names = makeFileNamesUnique(
+        records
+          .map((rec, idx) => (rec.status === "ready" && rec.blob ? buildFileName(fileNamePattern, rec.data, idx + 1) : ""))
+          .filter(Boolean)
+      );
+      const zipItems = readyItems.map((rec, idx) => ({ filename: names[idx], blob: rec.blob! }));
 
       const zipFilename = `${template.name.toLowerCase().replace(/[^a-z0-9]/g, "-")}-batch-${readyItems.length}-pdfs.zip`;
       await downloadBatchZipArchive(zipItems, zipFilename);
     } catch (err) {
       console.error("error packaging zip archive:", err);
+      showToast("Could not build the zip file", { tone: "error" });
     } finally {
       setIsPackagingZip(false);
     }
@@ -358,7 +363,23 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
   );
 
   const mappedCount = variables.filter((v) => Boolean(columnMapping[v])).length;
-  const fileSlug = template.name.toLowerCase().replace(/[^a-z0-9]/g, "-");
+  const failedCount = records.filter((r) => r.status === "failed").length;
+
+  // shortcuts: ctrl+u uploads, ctrl+enter generates. re-added each render to see the latest state.
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!isModifier(e)) return;
+      if (e.key.toLowerCase() === "u") {
+        e.preventDefault();
+        fileInputRef.current?.click();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        handleStartBatch();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  });
 
   // render one row from its button, without touching the other rows
   const handleRenderOne = async (recordId: string) => {
@@ -437,6 +458,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <ShortcutHelp shortcuts={BATCH_SHORTCUTS} />
           <button type="button" onClick={() => setActiveApiView(!activeApiView)} className={`${secondaryButton} hidden sm:inline-flex`}>
             {activeApiView ? "Hide API example" : "API example"}
           </button>
@@ -507,7 +529,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
             <label className={primaryButton}>
               <Upload className="w-3.5 h-3.5" />
               Upload file
-              <input type="file" accept=".xlsx,.xls,.csv,.tsv,.json" onChange={handleFileUpload} className="hidden" />
+              <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv,.tsv,.json" onChange={handleFileUpload} className="hidden" />
             </label>
           </div>
         </section>
@@ -597,6 +619,22 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-1.5 text-xs text-muted" title="Use {{variables}} and {{row}}">
+                File name
+                <div className="w-44">
+                  <VariableField
+                    value={fileNamePattern}
+                    onChange={setFileNamePattern}
+                    variables={[...variables, "row"]}
+                    className="w-full h-8 px-2 font-mono text-xs bg-surface border border-theme rounded-md text-primary focus:outline-none focus:border-muted"
+                  />
+                </div>
+              </label>
+              {failedCount > 0 && !isProcessingBatch && (
+                <button type="button" onClick={() => handleStartBatch(true)} className={secondaryButton}>
+                  Retry failed ({failedCount})
+                </button>
+              )}
               {readyCount > 0 && (
                 <button type="button" onClick={handleDownloadZip} disabled={isPackagingZip} className={secondaryButton}>
                   {!isPackagingZip && <Download className="w-3.5 h-3.5" />}
@@ -611,7 +649,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
               )}
               <button
                 type="button"
-                onClick={handleStartBatch}
+                onClick={() => handleStartBatch()}
                 disabled={isProcessingBatch || records.length === 0}
                 className={primaryButton}
               >
@@ -698,13 +736,23 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
 
                       <td className="py-1.5 px-3 text-right whitespace-nowrap">
                         {rec.pdfUrl ? (
-                          <a
-                            href={rec.pdfUrl}
-                            download={`${fileSlug}-${rec.data.invoice_no || idx + 1}.pdf`}
-                            className="text-primary font-medium underline underline-offset-2"
-                          >
-                            Download
-                          </a>
+                          <span className="inline-flex items-center gap-3">
+                            <a
+                              href={rec.pdfUrl}
+                              target="_blank"
+                              rel="noopener"
+                              className="text-muted hover:text-primary font-medium"
+                            >
+                              Open
+                            </a>
+                            <a
+                              href={rec.pdfUrl}
+                              download={buildFileName(fileNamePattern, rec.data, idx + 1)}
+                              className="text-primary font-medium underline underline-offset-2"
+                            >
+                              Download
+                            </a>
+                          </span>
                         ) : (
                           <button
                             type="button"

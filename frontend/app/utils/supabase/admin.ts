@@ -95,6 +95,7 @@ export async function recordGenerationLog(params: {
   source: "api" | "excel_batch" | "preview";
   status: "success" | "failed";
   durationMs: number;
+  errorMessage?: string;
 }) {
   const admin = getAdminClient();
   if (!admin) {
@@ -103,13 +104,19 @@ export async function recordGenerationLog(params: {
   }
 
   try {
-    await admin.from("generation_logs").insert({
+    const row = {
       user_id: params.userId,
       template_id: params.templateId || null,
       source: params.source,
       status: params.status,
       duration_ms: params.durationMs,
-    });
+    };
+    let { error } = await admin
+      .from("generation_logs")
+      .insert({ ...row, error_message: params.errorMessage?.slice(0, 500) || null });
+    // projects that have not run add-log-error-message.sql yet: save the log without the message
+    if (error) ({ error } = await admin.from("generation_logs").insert(row));
+    if (error) console.error("failed to record generation log:", error.message);
   } catch (err) {
     console.error("failed to record generation log:", err);
   }
