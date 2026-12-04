@@ -1,9 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
-import { compileTemplateToHtml } from "../../utils/templateCompiler";
-import { TemplateModel } from "../../utils/templateTypes";
+import { compileTemplateToHtml, wantsPageNumbers } from "../../utils/templateCompiler";
+import { TemplateModel, TemplateData } from "../../utils/templateTypes";
 import { hashApiKey } from "../../utils/apiKeyHelpers";
 import { createClient } from "../../utils/supabase/server";
 import { validateApiKeyRecord, getTemplateForUser, recordGenerationLog } from "../../utils/supabase/admin";
+import { checkRateLimit } from "../../utils/rateLimiter";
+
+// request size limits
+const MAX_BODY_SIZE = 200_000;
+const MAX_TABLE_ROWS = 500;
+
+// requests per minute. the app gets more room because a spreadsheet batch sends one request per row
+const API_KEY_LIMIT = 60;
+const SESSION_LIMIT = 300;
+
+// returns true if any array in the data has more rows than allowed
+function hasTooManyRows(data: TemplateData): boolean {
+  for (const value of Object.values(data)) {
+    if (Array.isArray(value) && value.length > MAX_TABLE_ROWS) return true;
+  }
+  return false;
+}
 
 // endpoint to compile template and request pdf rendering from worker
 export async function POST(req: NextRequest) {
@@ -60,19 +77,49 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const body = await req.json();
-    let { template, data, source } = body as {
-      template: any;
-      data: Record<string, any>;
-      source?: "api" | "excel_batch" | "preview";
-    };
+    // 4. per-user rate limit
+    const limit = logSource === "api" ? API_KEY_LIMIT : SESSION_LIMIT;
+    if (!checkRateLimit(`${logSource === "api" ? "key" : "session"}:${authenticatedUserId}`, limit)) {
+      return NextResponse.json(
+        { error: "Too many requests", details: `Limit is ${limit} requests per minute.` },
+        { status: 429 }
+      );
+    }
 
-    if (source && (source === "excel_batch" || source === "preview")) {
-      logSource = source;
+    // 5. read body with a size limit
+    const rawBody = await req.text();
+    if (rawBody.length > MAX_BODY_SIZE) {
+      return NextResponse.json(
+        { error: "Request body too large", details: `Max size is ${MAX_BODY_SIZE} characters.` },
+        { status: 413 }
+      );
+    }
+
+    // template is either { id } (loaded from the database) or a full template model
+    let body: { template?: Partial<TemplateModel>; data?: TemplateData; source?: string };
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
+
+    const { data, source } = body;
+    let template = body.template;
+
+    // api key calls are always logged as "api". only browser sessions may mark a call as a batch
+    if (logSource !== "api" && source === "excel_batch") {
+      logSource = "excel_batch";
     }
 
     if (!template) {
       return NextResponse.json({ error: "template is required" }, { status: 400 });
+    }
+
+    if (data && hasTooManyRows(data)) {
+      return NextResponse.json(
+        { error: "Too many table rows", details: `Max ${MAX_TABLE_ROWS} rows per table.` },
+        { status: 413 }
+      );
     }
 
     // if template only contains id, resolve schema from database
@@ -106,11 +153,20 @@ export async function POST(req: NextRequest) {
         sampleData: tplRecord.sample_data || {},
       };
     } else if (template.id) {
-      templateIdForLog = template.id;
+      // inline template from the editor or batch page: only log the id if this user owns it
+      const { data: owned } = await getTemplateForUser(template.id, authenticatedUserId);
+      if (owned) templateIdForLog = template.id;
+    }
+
+    if (!Array.isArray(template.sections)) {
+      return NextResponse.json(
+        { error: "template.sections is required when no template id is given" },
+        { status: 400 }
+      );
     }
 
     // compile structured sections to print-ready html with qr code
-    const htmlContent = await compileTemplateToHtml(template, data || {});
+    const htmlContent = await compileTemplateToHtml(template as TemplateModel, data || {});
 
     // worker communication (server-only worker url and secret token)
     const workerUrl = process.env.WORKER_URL || "http://localhost:4000";
@@ -138,6 +194,7 @@ export async function POST(req: NextRequest) {
           htmlContent,
           pageSize: template.pageSize || "A4",
           orientation: template.orientation || "portrait",
+          showPageNumbers: wantsPageNumbers(template as TemplateModel),
         }),
       });
 
@@ -174,7 +231,7 @@ export async function POST(req: NextRequest) {
           "Content-Disposition": `attachment; filename="${encodeURIComponent(template.name || "document")}.pdf"`,
         },
       });
-    } catch (workerErr: any) {
+    } catch (workerErr) {
       console.error("worker connection error:", workerErr);
       recordGenerationLog({
         userId: authenticatedUserId,
@@ -191,7 +248,7 @@ export async function POST(req: NextRequest) {
         { status: 503 }
       );
     }
-  } catch (err: any) {
+  } catch (err) {
     console.error("template compilation error:", err);
     if (authenticatedUserId) {
       recordGenerationLog({

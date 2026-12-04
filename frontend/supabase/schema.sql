@@ -64,40 +64,6 @@ create policy "users can delete their own api keys"
     on public.api_keys for delete
     using (auth.uid() = user_id);
 
--- security definer function to securely validate api keys from serverless routes without cookies
-create or replace function public.validate_api_key(p_key_hash text)
-returns table (id uuid, user_id uuid)
-language plpgsql
-security definer
-set search_path = public
-as $$
-begin
-    update public.api_keys
-    set last_used_at = now()
-    where key_hash = p_key_hash;
-
-    return query
-    select ak.id, ak.user_id
-    from public.api_keys ak
-    where ak.key_hash = p_key_hash;
-end;
-$$;
-
--- security definer function to fetch template for authenticated api key requests without cookies
-create or replace function public.get_template_for_api_user(p_template_id uuid, p_user_id uuid)
-returns setof public.templates
-language plpgsql
-security definer
-set search_path = public
-as $$
-begin
-    return query
-    select *
-    from public.templates
-    where id = p_template_id and user_id = p_user_id;
-end;
-$$;
-
 -- 3. generation_logs table
 create table if not exists public.generation_logs (
     id uuid primary key default gen_random_uuid(),
@@ -115,6 +81,4 @@ create policy "users can view their own generation logs"
     on public.generation_logs for select
     using (auth.uid() = user_id);
 
-create policy "users can insert generation logs"
-    on public.generation_logs for insert
-    with check (auth.uid() = user_id);
+-- no insert policy: only the server (service role key) writes generation logs

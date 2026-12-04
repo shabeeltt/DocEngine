@@ -1,78 +1,76 @@
+import "server-only";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createClient as createServerCookieClient } from "./server";
+import { TemplateSection, TemplateData } from "../templateTypes";
 
-// server-only supabase admin client using service-role key or security-definer rpc
-export function getAdminClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!supabaseUrl) {
-    throw new Error("NEXT_PUBLIC_SUPABASE_URL is not configured.");
-  }
-
-  if (serviceRoleKey) {
-    return createSupabaseClient(supabaseUrl, serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-  }
-
-  return null;
+// a row from the templates table
+export interface TemplateRecord {
+  id: string;
+  user_id: string;
+  name: string;
+  page_size: "A4" | "Letter" | null;
+  orientation: "portrait" | "landscape" | null;
+  schema_json: {
+    sections?: TemplateSection[];
+    fontFamily?: "sans" | "serif" | "mono";
+    primaryColor?: string;
+    accentColor?: string;
+  } | null;
+  sample_data: TemplateData | null;
 }
 
-// verifies an api key hash from server endpoints without requiring a browser session cookie
+// server-only supabase client using the service role key (bypasses rls)
+export function getAdminClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!url || !serviceKey) {
+    return null;
+  }
+
+  return createSupabaseClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+// looks up an api key by its hash. needs the service role key, since api calls have no session cookie
 export async function validateApiKeyRecord(
   keyHash: string
 ): Promise<{ id: string; user_id: string } | null> {
-  const adminClient = getAdminClient();
-
-  // 1. if service role key is present, execute direct privileged lookup
-  if (adminClient) {
-    const { data: keyRecord, error } = await adminClient
-      .from("api_keys")
-      .select("id, user_id")
-      .eq("key_hash", keyHash)
-      .single();
-
-    if (error || !keyRecord) {
-      return null;
-    }
-
-    // update last used timestamp asynchronously
-    adminClient
-      .from("api_keys")
-      .update({ last_used_at: new Date().toISOString() })
-      .eq("id", keyRecord.id)
-      .then(() => {});
-
-    return keyRecord;
+  const admin = getAdminClient();
+  if (!admin) {
+    console.error("SUPABASE_SERVICE_ROLE_KEY is not set. api key requests are disabled.");
+    return null;
   }
 
-  // 2. fallback to postgres security definer function validate_api_key
-  const cookieClient = await createServerCookieClient();
-  const { data: rpcData, error: rpcError } = await cookieClient.rpc("validate_api_key", {
-    p_key_hash: keyHash,
-  });
+  const { data, error } = await admin
+    .from("api_keys")
+    .select("id, user_id")
+    .eq("key_hash", keyHash)
+    .single();
 
-  if (!rpcError && rpcData && Array.isArray(rpcData) && rpcData.length > 0) {
-    return { id: rpcData[0].id, user_id: rpcData[0].user_id };
+  if (error || !data) {
+    return null;
   }
 
-  if (!rpcError && rpcData && !Array.isArray(rpcData) && rpcData.id) {
-    return { id: rpcData.id, user_id: rpcData.user_id };
-  }
+  // update last used time without blocking the request
+  admin
+    .from("api_keys")
+    .update({ last_used_at: new Date().toISOString() })
+    .eq("id", data.id)
+    .then(() => {});
 
-  return null;
+  return data;
 }
 
-// fetches a template verifying user ownership, works with session cookies, admin client, or security-definer rpc
+// fetches a template owned by the given user
 export async function getTemplateForUser(
   templateId: string,
   userId: string
-): Promise<{ data: any; error: any }> {
-  const adminClient = getAdminClient();
-
-  if (adminClient) {
-    return await adminClient
+): Promise<{ data: TemplateRecord | null; error: unknown }> {
+  const admin = getAdminClient();
+  if (admin) {
+    return await admin
       .from("templates")
       .select("*")
       .eq("id", templateId)
@@ -80,30 +78,17 @@ export async function getTemplateForUser(
       .single();
   }
 
+  // without the service role key, fall back to the session cookie (rls limits rows to the owner)
   const cookieClient = await createServerCookieClient();
-
-  // fallback for server-to-server calls without session cookies or service-role key
-  const { data: rpcData, error: rpcError } = await cookieClient.rpc(
-    "get_template_for_api_user",
-    {
-      p_template_id: templateId,
-      p_user_id: userId,
-    }
-  );
-
-  if (!rpcError && rpcData && Array.isArray(rpcData) && rpcData.length > 0) {
-    return { data: rpcData[0], error: null };
-  }
-
-  // fallback to standard cookie client (for browser sessions)
   return await cookieClient
     .from("templates")
     .select("*")
     .eq("id", templateId)
+    .eq("user_id", userId)
     .single();
 }
 
-// asynchronously records a generation log entry for audit and usage tracking
+// writes a generation log entry. only the server writes logs, so it needs the service role key
 export async function recordGenerationLog(params: {
   userId: string;
   templateId?: string | null;
@@ -111,21 +96,14 @@ export async function recordGenerationLog(params: {
   status: "success" | "failed";
   durationMs: number;
 }) {
-  try {
-    const adminClient = getAdminClient();
-    if (adminClient) {
-      await adminClient.from("generation_logs").insert({
-        user_id: params.userId,
-        template_id: params.templateId || null,
-        source: params.source,
-        status: params.status,
-        duration_ms: params.durationMs,
-      });
-      return;
-    }
+  const admin = getAdminClient();
+  if (!admin) {
+    console.error("SUPABASE_SERVICE_ROLE_KEY is not set. generation log skipped.");
+    return;
+  }
 
-    const cookieClient = await createServerCookieClient();
-    await cookieClient.from("generation_logs").insert({
+  try {
+    await admin.from("generation_logs").insert({
       user_id: params.userId,
       template_id: params.templateId || null,
       source: params.source,
@@ -136,4 +114,3 @@ export async function recordGenerationLog(params: {
     console.error("failed to record generation log:", err);
   }
 }
-
