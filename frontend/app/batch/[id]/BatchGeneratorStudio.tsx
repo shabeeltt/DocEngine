@@ -672,12 +672,12 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                   className="px-3.5 py-1.5 bg-surface border border-theme hover:border-terracotta/40 text-xs font-semibold rounded-md transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
                   title="Download all rendered PDFs in a single clean ZIP archive"
                 >
-                  {isPackagingZip && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>
                     {isPackagingZip
                       ? "Packaging ZIP..."
                       : `Download All as ZIP (${readyCount})`}
                   </span>
+                  {isPackagingZip && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 </button>
               )}
 
@@ -697,12 +697,12 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                 disabled={isProcessingBatch || records.length === 0}
                 className="px-4 py-1.5 bg-nav-btn font-semibold text-xs rounded-md transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
               >
-                {isProcessingBatch && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>
                   {isProcessingBatch
                     ? `Rendering ${batchProgress?.current || 0} of ${batchProgress?.total || 0}...`
                     : `Generate ${records.length} PDFs`}
                 </span>
+                {isProcessingBatch && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               </button>
             </div>
           </div>

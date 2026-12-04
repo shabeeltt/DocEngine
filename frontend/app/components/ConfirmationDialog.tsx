@@ -106,8 +106,8 @@ export default function ConfirmationDialog({
             disabled={!canConfirm}
             className={`h-8 px-3 text-xs font-medium rounded-md cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 ${confirmStyle}`}
           >
-            {isLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             <span>{confirmLabel}</span>
+            {isLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           </button>
         </div>
       </div>

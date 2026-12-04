@@ -246,8 +246,8 @@ export default function CreateTemplateModal({
             >
               {busy ? (
                 <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   <span>Creating & Opening...</span>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 </>
               ) : (
                 <span>Create Template</span>

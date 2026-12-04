@@ -3,85 +3,63 @@
 import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
-// lightweight global top progress bar for smooth route transitions
+// thin bar at the top of the page while a link is loading the next page
 export default function NavigationProgressBar() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [progress, setProgress] = useState(0);
-  const [isVisible, setIsVisible] = useState(false);
+  const [status, setStatus] = useState<"idle" | "loading" | "done">("idle");
 
-  // when the route changes, jump to 100%
+  // the new page has rendered, so finish the bar
   const route = `${pathname}?${searchParams}`;
   const [lastRoute, setLastRoute] = useState(route);
   if (route !== lastRoute) {
     setLastRoute(route);
-    if (isVisible) setProgress(100);
+    if (status === "loading") setStatus("done");
   }
 
-  // after reaching 100%, fade out and reset
+  // hide shortly after finishing, or give up after 10 seconds if the page never changed
   useEffect(() => {
-    if (progress !== 100) return;
-    const timer = setTimeout(() => {
-      setIsVisible(false);
-      setProgress(0);
-    }, 250);
+    if (status === "idle") return;
+    const timer = setTimeout(() => setStatus("idle"), status === "done" ? 300 : 10000);
     return () => clearTimeout(timer);
-  }, [progress]);
+  }, [status]);
 
-  // capture internal link clicks to start progress bar immediately
+  // start the bar when an internal link to another page is clicked.
+  // listens in the bubble phase so a click handler that stops the event (like a cancelled
+  // "leave without saving?" prompt) also stops the bar.
   useEffect(() => {
-    const handleDocumentClick = (event: MouseEvent) => {
-      const target = (event.target as HTMLElement)?.closest("a");
-      if (!target || !target.href) return;
+    const handleClick = (event: MouseEvent) => {
+      const link = (event.target as HTMLElement)?.closest("a");
+      if (!link || !link.href) return;
 
-      const currentOrigin = window.location.origin;
-      const targetUrl = new URL(target.href, window.location.href);
+      const url = new URL(link.href, window.location.href);
+      const isOtherPage =
+        url.origin === window.location.origin && url.pathname !== window.location.pathname;
+      const opensElsewhere =
+        link.hasAttribute("download") || link.target === "_blank" || event.ctrlKey || event.metaKey || event.shiftKey;
 
-      // check if it is an internal same-origin link navigating to a different page
-      if (
-        targetUrl.origin === currentOrigin &&
-        targetUrl.pathname !== window.location.pathname &&
-        !target.hasAttribute("download") &&
-        target.target !== "_blank" &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.shiftKey
-      ) {
-        setIsVisible(true);
-        setProgress(30);
-
-        const trickleTimer1 = setTimeout(() => setProgress(60), 200);
-        const trickleTimer2 = setTimeout(() => setProgress(80), 500);
-
-        return () => {
-          clearTimeout(trickleTimer1);
-          clearTimeout(trickleTimer2);
-        };
-      }
+      if (isOtherPage && !opensElsewhere) setStatus("loading");
     };
 
-    document.addEventListener("click", handleDocumentClick, { capture: true });
-    return () => {
-      document.removeEventListener("click", handleDocumentClick, { capture: true });
-    };
+    document.addEventListener("click", handleClick);
+    return () => document.removeEventListener("click", handleClick);
   }, []);
 
-  if (!isVisible && progress === 0) return null;
+  // the bar stays mounted at 0 width while idle so the next start animates from the left
+  const styles = {
+    idle: { width: "0%", opacity: 0, transition: "none" },
+    // slow crawl to 80% while the next page loads
+    loading: { width: "80%", opacity: 1, transition: "width 8s cubic-bezier(0.1, 0.8, 0.2, 1)" },
+    // quick finish, then fade out
+    done: { width: "100%", opacity: 0, transition: "width 150ms ease-out, opacity 300ms ease-in" },
+  };
 
   return (
-    <div
-      aria-hidden="true"
-      className="fixed top-0 left-0 right-0 z-[9999] h-[2.5px] pointer-events-none bg-transparent"
-    >
+    <div aria-hidden="true" className="fixed top-0 left-0 right-0 z-[9999] h-0.5 pointer-events-none">
       <div
-        className="h-full bg-terracotta transition-all duration-300 ease-out shadow-[0_0_8px_rgba(217,143,86,0.6)]"
-        style={{
-          width: `${progress}%`,
-          opacity: progress === 100 ? 0 : 1,
-          transition: progress === 100 ? "width 200ms ease-out, opacity 250ms ease-in" : "width 350ms cubic-bezier(0.1, 0.5, 0.1, 1)",
-        }}
+        className="h-full bg-terracotta"
+        style={styles[status]}
       />
     </div>
   );
 }
-

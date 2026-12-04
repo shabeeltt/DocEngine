@@ -35,6 +35,8 @@ export default function TemplateEditorStudio({
   const confirmLeave = (e: React.MouseEvent) => {
     if (hasUnsavedChanges && !window.confirm("You have unsaved changes. Leave without saving?")) {
       e.preventDefault();
+      // also keeps the top loading bar from starting
+      e.stopPropagation();
     }
   };
 
