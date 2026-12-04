@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, useRef } from "react";
 import CreateTemplateModal from "./CreateTemplateModal";
 import TemplateList, { TemplateRow } from "./TemplateList";
 import ApiKeyList from "./ApiKeyList";
@@ -17,131 +16,130 @@ interface ConsoleClientProps {
   userId: string;
 }
 
+type Tab = "templates" | "api-keys" | "logs";
+
 export default function ConsoleClient({
   initialTemplates,
   initialApiKeys,
   initialLogs,
   userId,
 }: ConsoleClientProps) {
-  const router = useRouter();
-  const [activeTab, setActiveTab] = useState<"templates" | "api-keys" | "logs">("templates");
+  const [activeTab, setActiveTab] = useState<Tab>("templates");
   const [isCreateTemplateOpen, setIsCreateTemplateOpen] = useState(false);
   const [isCreateKeyOpen, setIsCreateKeyOpen] = useState(false);
   const [newlyCreatedKey, setNewlyCreatedKey] = useState<{ rawKey: string; keyName: string } | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
 
-  const handleKeyCreated = (rawKey: string, keyName: string) => {
-    router.refresh();
-    setNewlyCreatedKey({ rawKey, keyName });
-  };
+  // ctrl+f / cmd+f jumps to template search instead of the browser find bar
+  const showSearch = activeTab === "templates" && initialTemplates.length > 0;
+  useEffect(() => {
+    if (!showSearch || isCreateTemplateOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showSearch, isCreateTemplateOpen]);
+
+  const tabs: { id: Tab; label: string; count: number }[] = [
+    { id: "templates", label: "Templates", count: initialTemplates.length },
+    { id: "api-keys", label: "API Keys", count: initialApiKeys.length },
+    { id: "logs", label: "Logs", count: initialLogs.length },
+  ];
 
   return (
-    <div className="space-y-6">
-      {/* console top tabs */}
-      <div className="flex items-center gap-1 border-b border-theme pb-px">
-        <button
-          type="button"
-          onClick={() => setActiveTab("templates")}
-          className={`px-4 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
-            activeTab === "templates"
-              ? "border-terracotta text-primary bg-surface-subtle/50"
-              : "border-transparent text-muted hover:text-primary hover:border-theme"
-          }`}
-        >
-          Document Templates ({initialTemplates.length})
-        </button>
+    <div className="space-y-4">
+      {/* tabs */}
+      <div className="flex items-center gap-1 border-b border-theme">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            className={`-mb-px h-9 px-3 flex items-center gap-1.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+              activeTab === tab.id
+                ? "border-terracotta text-primary"
+                : "border-transparent text-muted hover:text-primary"
+            }`}
+          >
+            {tab.label}
+            <span className="text-[10px] font-mono text-muted tabular-nums">{tab.count}</span>
+          </button>
+        ))}
 
-        <button
-          type="button"
-          onClick={() => setActiveTab("api-keys")}
-          className={`px-4 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
-            activeTab === "api-keys"
-              ? "border-terracotta text-primary bg-surface-subtle/50"
-              : "border-transparent text-muted hover:text-primary hover:border-theme"
-          }`}
-        >
-          API Keys ({initialApiKeys.length})
-        </button>
+        {/* search and action for the active tab sit on the tab line */}
+        <div className="ml-auto mb-1.5 flex items-center gap-2">
+          {showSearch && (
+            <div className="relative">
+              <input
+                ref={searchRef}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  // escape clears the search and leaves the field
+                  if (e.key === "Escape") {
+                    setSearchQuery("");
+                    e.currentTarget.blur();
+                  }
+                }}
+                placeholder="Search templates"
+                className="h-8 w-56 pl-3 pr-12 text-xs bg-surface border border-theme rounded-lg text-primary placeholder:text-muted focus:outline-none focus:border-terracotta transition-colors"
+              />
+              <kbd className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-muted pointer-events-none">
+                Ctrl F
+              </kbd>
+            </div>
+          )}
 
-        <button
-          type="button"
-          onClick={() => setActiveTab("logs")}
-          className={`px-4 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
-            activeTab === "logs"
-              ? "border-terracotta text-primary bg-surface-subtle/50"
-              : "border-transparent text-muted hover:text-primary hover:border-theme"
-          }`}
-        >
-          Generation Logs ({initialLogs.length})
-        </button>
+          {activeTab !== "logs" && (
+            <button
+              type="button"
+              onClick={() =>
+                activeTab === "templates" ? setIsCreateTemplateOpen(true) : setIsCreateKeyOpen(true)
+              }
+              className="h-8 px-3 bg-nav-btn font-semibold text-xs rounded-lg transition-colors cursor-pointer shrink-0"
+            >
+              {activeTab === "templates" ? "New template" : "New API key"}
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* templates view */}
       {activeTab === "templates" && (
-        <div>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-            <div>
-              <h1 className="text-xl font-bold tracking-tight text-primary">
-                Document Templates
-              </h1>
-              <p className="text-xs text-muted mt-0.5 leading-normal">
-                Design structured templates with dynamic placeholders and run batch generations.
-              </p>
-            </div>
-
-            <button
-              onClick={() => setIsCreateTemplateOpen(true)}
-              className="px-4 py-2 bg-nav-btn font-semibold text-xs rounded-lg transition-colors cursor-pointer shadow-sm self-start sm:self-auto"
-            >
-              + New Template
-            </button>
-          </div>
-
+        <>
           <TemplateList
             templates={initialTemplates}
             userId={userId}
             onOpenCreate={() => setIsCreateTemplateOpen(true)}
+            searchQuery={searchQuery}
           />
-
           <CreateTemplateModal
             isOpen={isCreateTemplateOpen}
             onClose={() => setIsCreateTemplateOpen(false)}
             userId={userId}
           />
-        </div>
+        </>
       )}
 
-      {/* api keys view */}
       {activeTab === "api-keys" && (
-        <div>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-            <div>
-              <h1 className="text-xl font-bold tracking-tight text-primary">
-                Developer API Keys
-              </h1>
-              <p className="text-xs text-muted mt-0.5 leading-normal">
-                Authenticate your backend microservices and automation pipelines to generate PDFs via REST API.
-              </p>
-            </div>
+        <>
+          <p className="text-xs text-muted">
+            Keys authenticate calls to <span className="font-mono text-primary">POST /api/generate-pdf</span>.
+          </p>
 
-            <button
-              onClick={() => setIsCreateKeyOpen(true)}
-              className="px-4 py-2 bg-nav-btn font-semibold text-xs rounded-lg transition-colors cursor-pointer shadow-sm self-start sm:self-auto"
-            >
-              + Generate API Key
-            </button>
-          </div>
-
-          <ApiKeyList
-            apiKeys={initialApiKeys}
-            userId={userId}
-            onOpenCreate={() => setIsCreateKeyOpen(true)}
-          />
+          <ApiKeyList apiKeys={initialApiKeys} onOpenCreate={() => setIsCreateKeyOpen(true)} />
 
           <CreateApiKeyModal
             isOpen={isCreateKeyOpen}
             userId={userId}
             onClose={() => setIsCreateKeyOpen(false)}
-            onCreated={handleKeyCreated}
+            onCreated={(rawKey, keyName) => setNewlyCreatedKey({ rawKey, keyName })}
           />
 
           <SecretKeyDisplayModal
@@ -150,26 +148,10 @@ export default function ConsoleClient({
             keyName={newlyCreatedKey?.keyName || ""}
             onClose={() => setNewlyCreatedKey(null)}
           />
-        </div>
+        </>
       )}
 
-      {/* generation logs view */}
-      {activeTab === "logs" && (
-        <div>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-            <div>
-              <h1 className="text-xl font-bold tracking-tight text-primary">
-                Generation Logs & Audit
-              </h1>
-              <p className="text-xs text-muted mt-0.5 leading-normal">
-                Inspect real-time execution logs, latency metrics, and delivery statuses across REST API and batch runs.
-              </p>
-            </div>
-          </div>
-
-          <GenerationLogList logs={initialLogs} />
-        </div>
-      )}
+      {activeTab === "logs" && <GenerationLogList logs={initialLogs} />}
     </div>
   );
 }

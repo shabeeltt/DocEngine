@@ -36,13 +36,15 @@ export default function ConfirmationDialog({
   const [step, setStep] = useState<1 | 2>(1);
   const [typedText, setTypedText] = useState("");
 
-  // reset state when modal opens or closes
-  useEffect(() => {
+  // reset state each time the modal opens
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
     if (isOpen) {
       setStep(1);
       setTypedText("");
     }
-  }, [isOpen]);
+  }
 
   // dismiss on escape key
   useEffect(() => {
@@ -138,7 +140,14 @@ export default function ConfirmationDialog({
                 htmlFor="verification-input"
                 className="block text-xs font-semibold text-primary mb-1.5"
               >
-                To confirm, type <span className="font-mono text-red-500 font-bold">{requireVerificationText}</span> below:
+                To confirm, type &apos;
+                <span
+                  className="font-mono text-red-500 font-bold select-all"
+                  title="Click to select"
+                >
+                  {requireVerificationText}
+                </span>
+                &apos; below:
               </label>
               <input
                 id="verification-input"

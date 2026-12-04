@@ -46,5 +46,5 @@ export default async function EditorContent({ paramsPromise }: EditorContentProp
     sampleData: templateRecord.sample_data || {},
   };
 
-  return <TemplateEditorStudio initialTemplate={templateModel} userId={user.id} />;
+  return <TemplateEditorStudio initialTemplate={templateModel} />;
 }

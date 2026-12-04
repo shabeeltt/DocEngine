@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Copy, Check, Loader2 } from "lucide-react";
 import { createClient } from "../utils/supabase/client";
 import ConfirmationDialog from "../components/ConfirmationDialog";
+import { getErrorMessage } from "../utils/errorHelpers";
 
 export interface TemplateRow {
   id: string;
@@ -12,7 +13,8 @@ export interface TemplateRow {
   description: string | null;
   page_size: string;
   orientation: string;
-  schema_json: { sections?: any[] };
+  schema_json: { sections?: unknown[] };
+  sample_data: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
 }
@@ -21,12 +23,14 @@ interface TemplateListProps {
   templates: TemplateRow[];
   userId: string;
   onOpenCreate: () => void;
+  searchQuery: string;
 }
 
 export default function TemplateList({
   templates,
   userId,
   onOpenCreate,
+  searchQuery,
 }: TemplateListProps) {
   const router = useRouter();
   const [templateToDelete, setTemplateToDelete] = useState<{ id: string; name: string } | null>(null);
@@ -34,8 +38,8 @@ export default function TemplateList({
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
   const [isNavigating, startTransition] = useTransition();
+  const [isRefreshing, startRefresh] = useTransition();
   const [navigatingKey, setNavigatingKey] = useState<string | null>(null);
 
   const handleNavigate = (key: string, path: string) => {
@@ -48,7 +52,7 @@ export default function TemplateList({
   const handlePrefetch = (path: string) => {
     try {
       router.prefetch(path);
-    } catch (_) {}
+    } catch {}
   };
 
   const handleCopyId = async (id: string, e: React.MouseEvent) => {
@@ -74,13 +78,18 @@ export default function TemplateList({
         page_size: template.page_size,
         orientation: template.orientation || "portrait",
         schema_json: template.schema_json,
+        sample_data: template.sample_data || {},
       });
 
       if (error) throw error;
-      router.refresh();
-    } catch (err: any) {
+
+      // clear the loader only once the new card is rendered
+      startRefresh(() => {
+        router.refresh();
+        setDuplicatingId(null);
+      });
+    } catch (err) {
       console.error("Failed to duplicate template:", err);
-    } finally {
       setDuplicatingId(null);
     }
   };
@@ -101,18 +110,21 @@ export default function TemplateList({
         throw error;
       }
 
-      setTemplateToDelete(null);
-      router.refresh();
-    } catch (err: any) {
+      // close the dialog in the same render that removes the card
+      startRefresh(() => {
+        router.refresh();
+        setTemplateToDelete(null);
+        setDeletingId(null);
+      });
+    } catch (err) {
       console.error("Failed to delete template:", err);
-      setDeleteError(err.message || "Failed to delete template. Please try again.");
-    } finally {
+      setDeleteError(getErrorMessage(err, "Failed to delete template. Please try again."));
       setDeletingId(null);
     }
   };
 
   // helper to extract variable tokens from sections
-  const extractVariables = (sections?: any[]): string[] => {
+  const extractVariables = (sections?: unknown[]): string[] => {
     if (!sections || !Array.isArray(sections)) return [];
     const text = JSON.stringify(sections);
     const matches = text.match(/\{\{([a-zA-Z0-9_-]+)\}\}/g);
@@ -122,12 +134,12 @@ export default function TemplateList({
 
   if (templates.length === 0) {
     return (
-      <div className="border border-dashed border-theme rounded-xl p-12 text-center bg-surface flex flex-col items-center justify-center">
+      <div className="border border-dashed border-theme rounded-xl p-8 text-center bg-surface flex flex-col items-center justify-center">
         <h3 className="text-sm font-bold text-primary tracking-tight">
           No templates found
         </h3>
         <p className="text-xs text-muted mt-1 max-w-sm leading-normal">
-          Get started by creating your first document template with dynamic variables and automated PDF rendering.
+          Create a template, add variables like {"{{customer_name}}"}, then fill it from a spreadsheet or the API.
         </p>
         <button
           onClick={onOpenCreate}
@@ -149,20 +161,7 @@ export default function TemplateList({
   });
 
   return (
-    <div className="space-y-4">
-      {/* template search filter bar */}
-      <div className="flex items-center justify-between gap-4">
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search templates by name or description..."
-          className="h-9 px-3 w-full max-w-sm text-xs bg-surface border border-theme rounded-lg text-primary placeholder:text-muted focus:outline-none focus:border-terracotta transition-colors shadow-xs"
-        />
-        <span className="text-xs text-muted font-medium shrink-0">
-          {filteredTemplates.length} of {templates.length} {templates.length === 1 ? "template" : "templates"}
-        </span>
-      </div>
+    <div className="space-y-3">
 
       {filteredTemplates.length === 0 && (
         <div className="border border-dashed border-theme rounded-xl p-8 text-center bg-surface">
@@ -170,7 +169,7 @@ export default function TemplateList({
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3">
         {filteredTemplates.map((template) => {
         const vars = extractVariables(template.schema_json?.sections);
         const sectionsCount = template.schema_json?.sections?.length || 0;
@@ -178,15 +177,15 @@ export default function TemplateList({
         return (
           <div
             key={template.id}
-            className="border border-theme bg-surface rounded-xl p-5 flex flex-col justify-between hover:border-terracotta/40 transition-colors shadow-xs"
+            className="border border-theme bg-surface rounded-xl p-4 flex flex-col justify-between hover:border-terracotta/40 transition-colors"
           >
             <div>
               <div className="flex items-start justify-between gap-3">
                 <h3 className="font-bold text-sm text-primary tracking-tight line-clamp-1">
                   {template.name}
                 </h3>
-                <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded bg-surface-subtle border border-theme text-muted shrink-0">
-                  {template.page_size}
+                <span className="text-[10px] text-muted shrink-0 tabular-nums">
+                  {template.page_size} · {new Date(template.updated_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                 </span>
               </div>
 
@@ -215,7 +214,7 @@ export default function TemplateList({
                 </p>
               )}
 
-              <div className="mt-4 flex flex-wrap gap-1.5 items-center">
+              <div className="mt-3 flex flex-wrap gap-1 items-center">
                 <span className="text-[10px] text-muted font-medium mr-1">
                   {sectionsCount} {sectionsCount === 1 ? "block" : "blocks"}:
                 </span>
@@ -233,7 +232,7 @@ export default function TemplateList({
               </div>
             </div>
 
-            <div className="mt-6 pt-3 border-t border-theme flex items-center justify-between text-xs">
+            <div className="mt-4 pt-3 border-t border-theme flex items-center justify-between text-xs">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -250,10 +249,10 @@ export default function TemplateList({
                   {isNavigating && navigatingKey === `${template.id}:editor` ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-white" />
-                      <span>Opening Designer...</span>
+                      <span>Opening...</span>
                     </>
                   ) : (
-                    <span>Edit Designer</span>
+                    <span>Edit</span>
                   )}
                 </button>
                 <button
@@ -271,10 +270,10 @@ export default function TemplateList({
                   {isNavigating && navigatingKey === `${template.id}:batch` ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin text-terracotta shrink-0" />
-                      <span>Opening Batch...</span>
+                      <span>Opening...</span>
                     </>
                   ) : (
-                    <span>Run Batch</span>
+                    <span>Run batch</span>
                   )}
                 </button>
                 <button
@@ -311,7 +310,7 @@ export default function TemplateList({
         requireVerificationText="DELETE"
         verificationPrompt={`This action is non-reversible. The template "${templateToDelete?.name}" and all its blocks will be deleted permanently.`}
         errorMessage={deleteError}
-        isLoading={deletingId !== null}
+        isLoading={deletingId !== null || isRefreshing}
         onConfirm={handleConfirmDelete}
         onClose={() => {
           setTemplateToDelete(null);

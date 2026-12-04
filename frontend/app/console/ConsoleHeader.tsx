@@ -26,7 +26,7 @@ export default function ConsoleHeader({ userName, userEmail }: ConsoleHeaderProp
 
   return (
     <>
-      <header className="h-14 border-b border-theme bg-surface px-6 flex items-center justify-between sticky top-0 z-30">
+      <header className="h-12 border-b border-theme bg-surface px-6 flex items-center justify-between sticky top-0 z-30">
         <div className="flex items-center gap-6">
           <Link href="/" className="flex items-center gap-2 text-primary">
             <Logo size={24} />

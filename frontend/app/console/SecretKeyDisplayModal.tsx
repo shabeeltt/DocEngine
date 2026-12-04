@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Copy, Check, AlertTriangle } from "lucide-react";
+import { Copy, Check } from "lucide-react";
 
 interface SecretKeyDisplayModalProps {
   isOpen: boolean;
@@ -62,13 +62,12 @@ export default function SecretKeyDisplayModal({
             onClick={onClose}
             className="text-muted hover:text-primary text-xs font-semibold px-2 py-1 cursor-pointer transition-colors"
           >
-            ✕
+            Close
           </button>
         </div>
 
         <div className="my-5 space-y-4">
           <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-terracotta/10 border border-terracotta/30 text-terracotta text-xs leading-relaxed">
-            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-terracotta" />
             <div>
               {isRegenerated ? (
                 <>

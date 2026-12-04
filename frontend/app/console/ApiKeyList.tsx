@@ -1,24 +1,24 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../utils/supabase/client";
 import { ApiKeyRow, generateRawKey, hashApiKey, maskKeyPrefix } from "../utils/apiKeyHelpers";
 import ConfirmationDialog from "../components/ConfirmationDialog";
 import SecretKeyDisplayModal from "./SecretKeyDisplayModal";
+import { getErrorMessage } from "../utils/errorHelpers";
 
 interface ApiKeyListProps {
   apiKeys: ApiKeyRow[];
-  userId: string;
   onOpenCreate: () => void;
 }
 
 export default function ApiKeyList({
   apiKeys,
-  userId,
   onOpenCreate,
 }: ApiKeyListProps) {
   const router = useRouter();
+  const [isRefreshing, startRefresh] = useTransition();
   const [keyToRevoke, setKeyToRevoke] = useState<ApiKeyRow | null>(null);
   const [isRevoking, setIsRevoking] = useState(false);
   const [keyToRegenerate, setKeyToRegenerate] = useState<ApiKeyRow | null>(null);
@@ -43,12 +43,15 @@ export default function ApiKeyList({
       if (error) {
         throw error;
       }
-      setKeyToRevoke(null);
-      router.refresh();
-    } catch (err: any) {
+      // close the dialog in the same render that removes the row
+      startRefresh(() => {
+        router.refresh();
+        setKeyToRevoke(null);
+        setIsRevoking(false);
+      });
+    } catch (err) {
       console.error("Failed to revoke API key:", err);
-      setRevokeError(err.message || "Failed to revoke API key. Please try again.");
-    } finally {
+      setRevokeError(getErrorMessage(err, "Failed to revoke API key. Please try again."));
       setIsRevoking(false);
     }
   };
@@ -80,25 +83,27 @@ export default function ApiKeyList({
       }
 
       const keyName = keyToRegenerate.name;
-      setKeyToRegenerate(null);
-      router.refresh();
-      setNewKeyDisplay({ rawKey, keyName, isRegenerated: true });
-    } catch (err: any) {
+      startRefresh(() => {
+        router.refresh();
+        setKeyToRegenerate(null);
+        setIsRegenerating(false);
+        setNewKeyDisplay({ rawKey, keyName, isRegenerated: true });
+      });
+    } catch (err) {
       console.error("Failed to regenerate API key:", err);
-      setRegenerateError(err.message || "Failed to regenerate API key. Please check database permissions.");
-    } finally {
+      setRegenerateError(getErrorMessage(err, "Failed to regenerate API key. Please check database permissions."));
       setIsRegenerating(false);
     }
   };
 
   if (apiKeys.length === 0) {
     return (
-      <div className="border border-dashed border-theme rounded-xl p-12 text-center bg-surface flex flex-col items-center justify-center">
+      <div className="border border-dashed border-theme rounded-xl p-8 text-center bg-surface flex flex-col items-center justify-center">
         <h3 className="text-sm font-bold text-primary tracking-tight">
           No API keys found
         </h3>
         <p className="text-xs text-muted mt-1 max-w-sm leading-normal">
-          Create an API key to trigger automated PDF rendering from your backend microservices, webhooks, or automation scripts.
+          Create a key to call the PDF API from your backend or scripts.
         </p>
         <button
           type="button"
@@ -117,16 +122,15 @@ export default function ApiKeyList({
         <table className="w-full text-left text-xs border-collapse">
           <thead>
             <tr className="border-b border-theme bg-surface-subtle text-muted uppercase text-[10px] tracking-wider">
-              <th className="py-3 px-3 text-center w-12 font-mono">S.No</th>
-              <th className="py-3 px-4 font-medium">Key Name</th>
-              <th className="py-3 px-4 font-medium">Secret Token Snippet</th>
-              <th className="py-3 px-4 font-medium">Created</th>
-              <th className="py-3 px-4 font-medium">Last Used</th>
-              <th className="py-3 px-4 font-medium text-right">Actions</th>
+              <th className="py-2 px-4 font-medium">Key Name</th>
+              <th className="py-2 px-4 font-medium">Key</th>
+              <th className="py-2 px-4 font-medium">Created</th>
+              <th className="py-2 px-4 font-medium">Last Used</th>
+              <th className="py-2 px-4 font-medium text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-theme">
-            {apiKeys.map((key, idx) => {
+            {apiKeys.map((key) => {
               const createdDate = new Date(key.created_at).toLocaleDateString(undefined, {
                 year: "numeric",
                 month: "short",
@@ -142,26 +146,23 @@ export default function ApiKeyList({
 
               return (
                 <tr key={key.id} className="hover:bg-surface-subtle/40 transition-colors">
-                  <td className="py-3.5 px-3 text-center font-mono text-[11px] text-muted">
-                    {idx + 1}
-                  </td>
-                  <td className="py-3.5 px-4">
+                  <td className="py-2.5 px-4">
                     <span className="font-semibold text-primary text-xs tracking-tight">
                       {key.name}
                     </span>
                   </td>
-                  <td className="py-3.5 px-4 font-mono text-xs text-terracotta">
+                  <td className="py-2.5 px-4 font-mono text-xs text-terracotta">
                     <span className="px-2 py-1 rounded bg-surface-subtle border border-theme">
                       {key.key_prefix}
                     </span>
                   </td>
-                  <td className="py-3.5 px-4 text-muted text-xs">
+                  <td className="py-2.5 px-4 text-muted text-xs">
                     {createdDate}
                   </td>
-                  <td className="py-3.5 px-4 text-muted text-xs">
+                  <td className="py-2.5 px-4 text-muted text-xs">
                     {lastUsed}
                   </td>
-                  <td className="py-3.5 px-4 text-right">
+                  <td className="py-2.5 px-4 text-right">
                     <div className="flex items-center justify-end gap-2">
                       <button
                         type="button"
@@ -201,7 +202,7 @@ export default function ApiKeyList({
         confirmLabel="Regenerate Key"
         cancelLabel="Cancel"
         variant="danger"
-        isLoading={isRegenerating}
+        isLoading={isRegenerating || isRefreshing}
         errorMessage={regenerateError}
         onConfirm={handleConfirmRegenerate}
         onClose={() => {
@@ -216,11 +217,11 @@ export default function ApiKeyList({
       <ConfirmationDialog
         isOpen={Boolean(keyToRevoke)}
         title="Revoke API Key"
-        description={`Are you sure you want to revoke the key "${keyToRevoke?.name}"? Any backend microservices or scripts currently using this key will immediately be denied access.`}
+        description={`Are you sure you want to revoke the key "${keyToRevoke?.name}"? Any service or script using this key will immediately be denied access.`}
         confirmLabel="Revoke Key"
         cancelLabel="Cancel"
         variant="danger"
-        isLoading={isRevoking}
+        isLoading={isRevoking || isRefreshing}
         errorMessage={revokeError}
         onConfirm={handleConfirmRevoke}
         onClose={() => {

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { createClient } from "../utils/supabase/client";
 import { DEFAULT_INVOICE_TEMPLATE, TemplateModel } from "../utils/templateTypes";
+import { getErrorMessage } from "../utils/errorHelpers";
 
 interface CreateTemplateModalProps {
   isOpen: boolean;
@@ -24,25 +25,41 @@ export default function CreateTemplateModal({
   const [loading, setLoading] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const busy = loading || isPending;
+
+  // reset the form each time the modal opens
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) {
+      setName("");
+      setPreset("invoice");
+      setPageSize("A4");
+      setLoading(false);
+      setError(null);
+      setNameError(null);
+    }
+  }
 
   // dismiss on escape key
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !loading) {
+      if (e.key === "Escape" && !busy) {
         onClose();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, loading, onClose]);
+  }, [isOpen, busy, onClose]);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError("Template name is required.");
+      setNameError("Give your template a name.");
       return;
     }
 
@@ -98,14 +115,15 @@ export default function CreateTemplateModal({
         return;
       }
 
+      // the console page stays mounted in the background, so close and reset the modal
+      // in the same transition as the navigation. going back then shows a clean console
       startTransition(() => {
-        router.refresh();
-        if (data?.id) {
-          router.push(`/editor/${data.id}`);
-        }
+        router.push(`/editor/${data.id}`);
+        setLoading(false);
+        onClose();
       });
-    } catch (err: any) {
-      setError(err.message || "Failed to create template.");
+    } catch (err) {
+      setError(getErrorMessage(err, "Failed to create template."));
       setLoading(false);
     }
   };
@@ -118,10 +136,12 @@ export default function CreateTemplateModal({
             Create Document Template
           </h2>
           <button
+            type="button"
             onClick={onClose}
-            className="text-muted hover:text-primary text-xs font-semibold px-2 py-1 cursor-pointer transition-colors"
+            disabled={busy}
+            className="disabled:opacity-40 text-muted hover:text-primary text-xs font-semibold px-2 py-1 cursor-pointer transition-colors"
           >
-            ✕
+            Close
           </button>
         </div>
 
@@ -133,11 +153,18 @@ export default function CreateTemplateModal({
             <input
               type="text"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                setNameError(null);
+              }}
               placeholder="e.g. Standard Commercial Invoice"
               autoFocus
-              className="w-full h-9 px-3 text-xs bg-surface border border-theme rounded-md text-primary placeholder:text-muted focus:outline-none focus:border-terracotta transition-colors"
+              aria-invalid={Boolean(nameError)}
+              className={`w-full h-9 px-3 text-xs bg-surface border rounded-lg text-primary placeholder:text-muted focus:outline-none transition-colors ${
+                nameError ? "border-red-500 focus:border-red-500" : "border-theme focus:border-terracotta"
+              }`}
             />
+            {nameError && <p className="text-[11px] text-red-500 mt-1">{nameError}</p>}
           </div>
 
           <div>
@@ -207,17 +234,17 @@ export default function CreateTemplateModal({
             <button
               type="button"
               onClick={onClose}
-              disabled={loading || isPending}
+              disabled={busy}
               className="px-3 py-1.5 text-xs font-medium text-muted hover:text-primary transition-colors cursor-pointer disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={loading || isPending}
+              disabled={busy}
               className="px-4 py-1.5 bg-nav-btn font-semibold text-xs rounded-md transition-all duration-200 cursor-pointer disabled:opacity-85 disabled:cursor-wait shadow-sm flex items-center gap-1.5"
             >
-              {loading || isPending ? (
+              {busy ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   <span>Creating & Opening...</span>

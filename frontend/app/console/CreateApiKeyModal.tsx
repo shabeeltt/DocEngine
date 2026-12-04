@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { createClient } from "../utils/supabase/client";
 import { generateRawKey, hashApiKey, maskKeyPrefix } from "../utils/apiKeyHelpers";
+import { getErrorMessage } from "../utils/errorHelpers";
 
 interface CreateApiKeyModalProps {
   isOpen: boolean;
@@ -19,28 +21,32 @@ export default function CreateApiKeyModal({
   onCreated,
 }: CreateApiKeyModalProps) {
   const [name, setName] = useState("");
+  const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [isRefreshing, startRefresh] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
   // dismiss on escape key
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !loading) {
+      if (e.key === "Escape" && !loading && !isRefreshing) {
         onClose();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, loading, onClose]);
+  }, [isOpen, loading, isRefreshing, onClose]);
 
-  // reset form when modal opens
-  useEffect(() => {
+  // reset form each time the modal opens
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
     if (isOpen) {
       setName("");
       setError(null);
     }
-  }, [isOpen]);
+  }
 
   if (!isOpen) return null;
 
@@ -67,11 +73,14 @@ export default function CreateApiKeyModal({
         throw insertError;
       }
 
-      onClose();
-      onCreated(rawKey, trimmedName);
-    } catch (err: any) {
-      setError(err.message || "Failed to generate API key.");
-    } finally {
+      startRefresh(() => {
+        router.refresh();
+        setLoading(false);
+        onClose();
+        onCreated(rawKey, trimmedName);
+      });
+    } catch (err) {
+      setError(getErrorMessage(err, "Failed to generate API key."));
       setLoading(false);
     }
   };
@@ -88,7 +97,7 @@ export default function CreateApiKeyModal({
             onClick={onClose}
             className="text-muted hover:text-primary text-xs font-semibold px-2 py-1 cursor-pointer transition-colors"
           >
-            ✕
+            Close
           </button>
         </div>
 
@@ -101,7 +110,7 @@ export default function CreateApiKeyModal({
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Production Backend, Local Dev, Zapier"
+              placeholder="e.g. Production backend, Local dev"
               autoFocus
               className="w-full h-10 px-3 text-xs bg-surface-subtle border border-theme rounded-lg text-primary placeholder:text-muted focus:outline-none focus:border-terracotta transition-colors"
             />
@@ -116,17 +125,17 @@ export default function CreateApiKeyModal({
             <button
               type="button"
               onClick={onClose}
-              disabled={loading}
+              disabled={loading || isRefreshing}
               className="px-3.5 py-2 text-xs font-medium text-muted hover:text-primary transition-colors cursor-pointer disabled:opacity-50 border border-theme bg-surface-subtle hover:bg-surface rounded-lg"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || isRefreshing}
               className="px-4 py-2 bg-nav-btn font-semibold text-xs rounded-lg transition-colors cursor-pointer disabled:opacity-50 shadow-xs"
             >
-              {loading ? "Generating..." : "Create Secret Key"}
+              {loading || isRefreshing ? "Generating..." : "Create Secret Key"}
             </button>
           </div>
         </form>

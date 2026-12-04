@@ -5,6 +5,7 @@ import ConsoleHeader from "./ConsoleHeader";
 import ConsoleClient from "./ConsoleClient";
 import { TemplateRow } from "./TemplateList";
 import { GenerationLogRow } from "./GenerationLogList";
+import { ApiKeyRow } from "../utils/apiKeyHelpers";
 
 export default async function ConsoleContent() {
   await connection();
@@ -21,7 +22,7 @@ export default async function ConsoleContent() {
   // fetch templates for current user
   const { data: templates } = await supabase
     .from("templates")
-    .select("id, name, description, page_size, orientation, schema_json, created_at, updated_at")
+    .select("id, name, description, page_size, orientation, schema_json, sample_data, created_at, updated_at")
     .order("created_at", { ascending: false });
 
   // fetch api keys for current user
@@ -43,7 +44,7 @@ export default async function ConsoleContent() {
     templateMap.set(t.id, t.name);
   });
 
-  const formattedLogs: GenerationLogRow[] = ((logsData as any[]) || []).map((l) => ({
+  const formattedLogs: GenerationLogRow[] = ((logsData as GenerationLogRow[]) || []).map((l) => ({
     ...l,
     template_name: l.template_id ? templateMap.get(l.template_id) || null : null,
   }));
@@ -54,10 +55,10 @@ export default async function ConsoleContent() {
         userName={user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split("@")[0]}
         userEmail={user.email || "User"}
       />
-      <main className="flex-1 w-full px-6 lg:px-10 py-6">
+      <main className="flex-1 w-full px-6 lg:px-10 py-4">
         <ConsoleClient
           initialTemplates={(templates as TemplateRow[]) || []}
-          initialApiKeys={(apiKeys as any[]) || []}
+          initialApiKeys={(apiKeys as ApiKeyRow[]) || []}
           initialLogs={formattedLogs}
           userId={user.id}
         />

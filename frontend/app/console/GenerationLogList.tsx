@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
-import { Check, Copy, RefreshCw, Terminal, FileSpreadsheet, Eye, AlertCircle, ChevronLeft, ChevronRight } from "lucide-react";
+import { useState, useMemo, useTransition } from "react";
+import { Check, Copy, RefreshCw, ChevronLeft, ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 export interface GenerationLogRow {
@@ -27,12 +27,8 @@ export default function GenerationLogList({ logs }: GenerationLogListProps) {
   const [sourceFilter, setSourceFilter] = useState<"all" | "api" | "excel_batch" | "preview">("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isRefreshing, startRefresh] = useTransition();
 
-  // reset to page 1 whenever filters change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [statusFilter, sourceFilter]);
 
   // handle copy id
   const handleCopyId = async (id: string) => {
@@ -40,14 +36,15 @@ export default function GenerationLogList({ logs }: GenerationLogListProps) {
       await navigator.clipboard.writeText(id);
       setCopiedId(id);
       setTimeout(() => setCopiedId(null), 2000);
-    } catch (_) {}
+    } catch {}
   };
 
   // refresh logs
+  // spinner runs until the new logs are rendered
   const handleRefresh = () => {
-    setIsRefreshing(true);
-    router.refresh();
-    setTimeout(() => setIsRefreshing(false), 500);
+    startRefresh(() => {
+      router.refresh();
+    });
   };
 
   // computed metrics
@@ -90,45 +87,35 @@ export default function GenerationLogList({ logs }: GenerationLogListProps) {
 
   if (logs.length === 0) {
     return (
-      <div className="border border-dashed border-theme rounded-xl p-12 text-center bg-surface flex flex-col items-center justify-center">
+      <div className="border border-dashed border-theme rounded-xl p-8 text-center bg-surface flex flex-col items-center justify-center">
         <h3 className="text-sm font-bold text-primary tracking-tight">
           No generation logs yet
         </h3>
         <p className="text-xs text-muted mt-1 max-w-sm leading-normal">
-          Generate PDFs via the Spreadsheet Batch Studio, Designer preview, or call the developer REST API endpoint to see real-time execution logs.
+          Generate PDFs via the Spreadsheet Batch Studio, Designer preview, or call the REST API to see logs here.
         </p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
-      {/* metrics overview cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="p-3.5 border border-theme bg-surface rounded-xl shadow-xs">
-          <div className="text-[11px] font-medium text-muted">Total Generations</div>
-          <div className="text-xl font-bold tracking-tight text-primary mt-1">
-            {metrics.total}
+    <div className="space-y-3">
+      {/* metrics strip */}
+      <div className="grid grid-cols-3 divide-x divide-theme border border-theme bg-surface rounded-xl">
+        {[
+          { label: "Generations", value: metrics.total },
+          { label: "Success rate", value: metrics.successRate },
+          { label: "Avg render", value: metrics.avgLatency },
+        ].map((m) => (
+          <div key={m.label} className="px-4 py-2.5">
+            <div className="text-[11px] text-muted">{m.label}</div>
+            <div className="text-base font-bold text-primary tabular-nums">{m.value}</div>
           </div>
-        </div>
-
-        <div className="p-3.5 border border-theme bg-surface rounded-xl shadow-xs">
-          <div className="text-[11px] font-medium text-muted">Success Rate</div>
-          <div className="text-xl font-bold tracking-tight text-primary mt-1">
-            {metrics.successRate}
-          </div>
-        </div>
-
-        <div className="p-3.5 border border-theme bg-surface rounded-xl shadow-xs">
-          <div className="text-[11px] font-medium text-muted">Avg Render Duration</div>
-          <div className="text-xl font-bold tracking-tight text-primary mt-1">
-            {metrics.avgLatency}
-          </div>
-        </div>
+        ))}
       </div>
 
       {/* filter bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {/* status filter */}
           <div className="flex items-center gap-1 border border-theme rounded-lg p-0.5 bg-surface-subtle text-xs">
@@ -136,7 +123,10 @@ export default function GenerationLogList({ logs }: GenerationLogListProps) {
               <button
                 key={s}
                 type="button"
-                onClick={() => setStatusFilter(s)}
+                onClick={() => {
+                  setStatusFilter(s);
+                  setCurrentPage(1);
+                }}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer capitalize ${
                   statusFilter === s
                     ? "bg-surface text-primary shadow-xs"
@@ -154,7 +144,10 @@ export default function GenerationLogList({ logs }: GenerationLogListProps) {
               <button
                 key={src}
                 type="button"
-                onClick={() => setSourceFilter(src)}
+                onClick={() => {
+                  setSourceFilter(src);
+                  setCurrentPage(1);
+                }}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
                   sourceFilter === src
                     ? "bg-surface text-primary shadow-xs"
@@ -234,41 +227,22 @@ export default function GenerationLogList({ logs }: GenerationLogListProps) {
                       {log.template_name || (log.template_id ? `Template (${log.template_id.slice(0, 6)})` : "Ad-hoc Template")}
                     </td>
 
-                    {/* source badge */}
+                    {/* source */}
                     <td className="py-2.5 px-4">
-                      {log.source === "api" && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-surface-subtle border border-theme text-terracotta">
-                          <Terminal className="w-3 h-3" />
-                          <span>REST API</span>
-                        </span>
-                      )}
-                      {log.source === "excel_batch" && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-surface-subtle border border-theme text-primary">
-                          <FileSpreadsheet className="w-3 h-3 text-muted" />
-                          <span>Batch Run</span>
-                        </span>
-                      )}
-                      {log.source === "preview" && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-surface-subtle border border-theme text-muted">
-                          <Eye className="w-3 h-3" />
-                          <span>Preview</span>
-                        </span>
-                      )}
+                      <span className="text-[11px] font-mono text-muted">
+                        {log.source === "api" ? "api" : log.source === "excel_batch" ? "batch" : "preview"}
+                      </span>
                     </td>
 
-                    {/* status badge */}
+                    {/* status */}
                     <td className="py-2.5 px-4">
-                      {log.status === "success" ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                          <span>Success</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-600 dark:text-red-400">
-                          <AlertCircle className="w-3 h-3 text-red-500" />
-                          <span>Failed</span>
-                        </span>
-                      )}
+                      <span
+                        className={`text-[11px] font-semibold ${
+                          log.status === "success" ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"
+                        }`}
+                      >
+                        {log.status === "success" ? "Success" : "Failed"}
+                      </span>
                     </td>
 
                     {/* duration */}
