@@ -3,6 +3,11 @@
 /* make dark: utilities follow the .dark class set by the theme toggle */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* lets tailwind build border-muted, focus:border-muted and similar from the theme color */
+@theme inline {
+  --color-muted: var(--text-muted);
+}
+
 html {
   scroll-behavior: smooth;
 }
@@ -11,42 +16,43 @@ html {
   color-scheme: light;
   --bg-page: #F1F1F0;
   --bg-surface: #FFFFFF;
-  --bg-surface-subtle: #F6F6F4;
-  --border-color: #DCDCDA;
-  --border-subtle: #E8E8E5;
+  --bg-surface-subtle: #F5F5F4;
+  --border-color: #DEDEDB;
+  --border-subtle: #EAEAE7;
   --text-primary: #2A3B5F;
-  --text-muted: #526384;
+  --text-muted: #5E6779;
   --brand-terracotta: #D98F56;
   --brand-terracotta-hover: #C57C45;
   --cta-banner-bg: #2A3B5F;
   --cta-banner-fg: #F1F1F0;
   --button-nav-bg: #2A3B5F;
-  --button-nav-fg: #F1F1F0;
-  --button-nav-hover: #1E2B45;
+  --button-nav-fg: #F7F7F6;
+  --button-nav-hover: #22314F;
   --scrollbar-track: #F1F1F0;
-  --scrollbar-thumb: #CBD5E1;
-  --scrollbar-thumb-hover: #94A3B8;
+  --scrollbar-thumb: #CFCFCB;
+  --scrollbar-thumb-hover: #A9A9A4;
 }
 
+/* dark theme: soft grays instead of deep blue, primary buttons are light */
 html.dark {
   color-scheme: dark;
-  --bg-page: #0C1017;
-  --bg-surface: #141A23;
-  --bg-surface-subtle: #1C2330;
-  --border-color: #263040;
-  --border-subtle: #1E2735;
-  --text-primary: #F1F5F9;
-  --text-muted: #94A3B8;
-  --brand-terracotta: #D98F56;
-  --brand-terracotta-hover: #E4A26E;
-  --cta-banner-bg: #141C28;
-  --cta-banner-fg: #F1F5F9;
-  --button-nav-bg: #D98F56;
-  --button-nav-fg: #FFFFFF;
-  --button-nav-hover: #C57C45;
-  --scrollbar-track: #0C1017;
-  --scrollbar-thumb: #263040;
-  --scrollbar-thumb-hover: #3E4F66;
+  --bg-page: #0F1115;
+  --bg-surface: #16191E;
+  --bg-surface-subtle: #1C2027;
+  --border-color: #282D35;
+  --border-subtle: #20242B;
+  --text-primary: #E4E6EA;
+  --text-muted: #8C93A0;
+  --brand-terracotta: #D3925F;
+  --brand-terracotta-hover: #DFA273;
+  --cta-banner-bg: #16191E;
+  --cta-banner-fg: #E4E6EA;
+  --button-nav-bg: #E4E6EA;
+  --button-nav-fg: #14171C;
+  --button-nav-hover: #FFFFFF;
+  --scrollbar-track: #0F1115;
+  --scrollbar-thumb: #2C313A;
+  --scrollbar-thumb-hover: #3D434E;
 }
 
 /* theme utilities ensuring explicit non-transparent application */
@@ -55,6 +61,7 @@ html.dark {
 .bg-surface-subtle { background-color: var(--bg-surface-subtle) !important; }
 .border-theme { border-color: var(--border-color) !important; }
 .border-subtle { border-color: var(--border-subtle) !important; }
+.divide-theme > * { border-color: var(--border-subtle) !important; }
 .text-primary { color: var(--text-primary) !important; }
 .text-muted { color: var(--text-muted) !important; }
 .bg-cta-banner { background-color: var(--cta-banner-bg) !important; color: var(--cta-banner-fg) !important; }

@@ -102,23 +102,23 @@ function UpdatePasswordContent() {
       <header className="h-16 px-6 lg:px-12 flex items-center justify-between border-b border-theme bg-surface">
         <Link href="/" className="flex items-center gap-2.5 text-primary">
           <Logo size={26} />
-          <span className="font-bold text-base tracking-tight">DocEngine</span>
+          <span className="font-semibold text-base tracking-tight">DocEngine</span>
         </Link>
         <ThemeToggle />
       </header>
 
       {/* center card */}
       <main className="flex-1 flex items-center justify-center p-6">
-        <div className="w-full max-w-sm border border-theme bg-surface rounded-2xl p-7 shadow-sm">
+        <div className="w-full max-w-sm border border-theme bg-surface rounded-lg p-7">
           <div className="mb-6">
-            <h1 className="text-xl font-bold tracking-tight text-primary">Set new password</h1>
+            <h1 className="text-xl font-semibold tracking-tight text-primary">Set new password</h1>
             <p className="text-xs text-muted mt-1 leading-normal">
               Enter your new account password below to complete recovery.
             </p>
           </div>
 
           {message && (
-            <div className="mb-4 p-3 rounded-lg border border-red-500/30 bg-red-500/10 text-xs text-red-500 font-medium">
+            <div className="mb-4 p-3 rounded-md border border-red-500/30 bg-red-500/10 text-xs text-red-500 font-medium">
               {message}
             </div>
           )}
@@ -129,24 +129,24 @@ function UpdatePasswordContent() {
             </div>
           ) : !hasValidSession ? (
             <div className="space-y-4">
-              <div className="p-3.5 rounded-lg border border-theme bg-surface-subtle text-xs text-muted leading-relaxed">
+              <div className="p-3.5 rounded-md border border-theme bg-surface-subtle text-xs text-muted leading-relaxed">
                 Invalid or expired recovery link. For your security, password resets can only be performed by clicking the link sent to your registered email address.
               </div>
               <Link
                 href="/forgot-password"
-                className="block text-center w-full h-10 leading-10 bg-nav-btn font-semibold text-xs rounded-lg transition-colors cursor-pointer shadow-sm"
+                className="block text-center w-full h-10 leading-10 bg-nav-btn font-semibold text-xs rounded-md transition-colors cursor-pointer"
               >
                 Request New Reset Link
               </Link>
             </div>
           ) : success ? (
             <div className="space-y-4">
-              <div className="p-3.5 rounded-lg border border-theme bg-surface-subtle text-xs text-muted leading-relaxed">
+              <div className="p-3.5 rounded-md border border-theme bg-surface-subtle text-xs text-muted leading-relaxed">
                 Password successfully updated. Redirecting to your console...
               </div>
               <Link
                 href="/console"
-                className="block text-center w-full h-10 leading-10 bg-nav-btn font-semibold text-xs rounded-lg transition-colors cursor-pointer"
+                className="block text-center w-full h-10 leading-10 bg-nav-btn font-semibold text-xs rounded-md transition-colors cursor-pointer"
               >
                 Go to Console
               </Link>
@@ -185,10 +185,10 @@ function UpdatePasswordContent() {
                   }}
                   onBlur={() => handleBlur("password")}
                   placeholder="Minimum 8 characters"
-                  className={`w-full h-10 px-3 text-xs bg-surface border rounded-lg text-primary placeholder:text-muted focus:outline-none transition-colors ${
+                  className={`w-full h-10 px-3 text-xs bg-surface border rounded-md text-primary placeholder:text-muted focus:outline-none transition-colors ${
                     touched.password && errors.password
                       ? "border-red-500 focus:border-red-500"
-                      : "border-theme focus:border-terracotta"
+                      : "border-theme focus:border-muted"
                   }`}
                 />
                 {touched.password && errors.password && (
@@ -222,10 +222,10 @@ function UpdatePasswordContent() {
                   }}
                   onBlur={() => handleBlur("confirmPassword")}
                   placeholder="Re-enter your new password"
-                  className={`w-full h-10 px-3 text-xs bg-surface border rounded-lg text-primary placeholder:text-muted focus:outline-none transition-colors ${
+                  className={`w-full h-10 px-3 text-xs bg-surface border rounded-md text-primary placeholder:text-muted focus:outline-none transition-colors ${
                     touched.confirmPassword && errors.confirmPassword
                       ? "border-red-500 focus:border-red-500"
-                      : "border-theme focus:border-terracotta"
+                      : "border-theme focus:border-muted"
                   }`}
                 />
                 {touched.confirmPassword && errors.confirmPassword && (
@@ -238,7 +238,7 @@ function UpdatePasswordContent() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full h-10 bg-nav-btn font-semibold text-xs rounded-lg transition-colors cursor-pointer disabled:opacity-50 mt-1 shadow-sm"
+                className="w-full h-10 bg-nav-btn font-semibold text-xs rounded-md transition-colors cursor-pointer disabled:opacity-50 mt-1"
               >
                 {loading ? "Updating password..." : "Update password"}
               </button>

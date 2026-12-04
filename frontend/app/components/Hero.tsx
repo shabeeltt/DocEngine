@@ -22,13 +22,13 @@ export default function Hero() {
 
           {/* quick highlights */}
           <div className="mt-12 pt-6 border-t border-subtle w-full grid grid-cols-2 gap-4 text-left">
-            <div className="p-4 border border-theme bg-surface-subtle rounded-xl">
+            <div className="p-4 border border-theme bg-surface-subtle rounded-lg">
               <div className="text-xs font-bold text-primary">Spreadsheet Batching</div>
               <p className="text-[11px] text-muted mt-1 leading-normal">
                 Upload Excel or CSV and get one PDF per row, zipped.
               </p>
             </div>
-            <div className="p-4 border border-theme bg-surface-subtle rounded-xl">
+            <div className="p-4 border border-theme bg-surface-subtle rounded-lg">
               <div className="text-xs font-bold text-primary">Developer REST API</div>
               <p className="text-[11px] text-muted mt-1 leading-normal">
                 Send JSON with an API key and get a PDF back.
@@ -39,9 +39,9 @@ export default function Hero() {
 
         {/* right column: sleek visual studio canvas */}
         <div className="lg:col-span-6 w-full">
-          <div className="border border-theme bg-page p-4 lg:p-6 rounded-2xl shadow-sm">
+          <div className="border border-theme bg-page p-4 lg:p-6 rounded-lg">
             {/* document preview container */}
-            <div className="border border-theme bg-surface rounded-xl shadow-sm overflow-hidden text-xs">
+            <div className="border border-theme bg-surface rounded-lg overflow-hidden text-xs">
               {/* editor top bar */}
               <div className="h-11 px-5 border-b border-subtle bg-surface-subtle flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -95,7 +95,7 @@ export default function Hero() {
 
                 {/* delivery showcase with rounded modern action tiles */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  <div className="p-3.5 border border-theme bg-surface-subtle rounded-xl text-[11px]">
+                  <div className="p-3.5 border border-theme bg-surface-subtle rounded-lg text-[11px]">
                     <div className="font-semibold text-primary">No-Code Batch Export</div>
                     <div className="text-[10px] text-muted mt-0.5">
                       Spreadsheet with 42 rows
@@ -103,18 +103,18 @@ export default function Hero() {
                     <button
                       type="button"
                       disabled
-                      className="mt-3 w-full py-1.5 text-[11px] font-medium bg-terracotta text-white rounded-lg text-center"
+                      className="mt-3 w-full py-1.5 text-[11px] font-medium bg-terracotta text-white rounded-md text-center"
                     >
                       Download 42 PDFs
                     </button>
                   </div>
 
-                  <div className="p-3.5 border border-theme bg-surface-subtle rounded-xl text-[11px]">
+                  <div className="p-3.5 border border-theme bg-surface-subtle rounded-lg text-[11px]">
                     <div className="font-semibold text-primary">Developer REST API</div>
                     <div className="text-[10px] text-muted mt-0.5">
                       Authenticated with an API key
                     </div>
-                    <div className="mt-3 font-mono text-[10px] text-muted bg-surface p-2 border border-subtle rounded-lg truncate">
+                    <div className="mt-3 font-mono text-[10px] text-muted bg-surface p-2 border border-subtle rounded-md truncate">
                       {`POST /api/generate-pdf`}
                     </div>
                   </div>

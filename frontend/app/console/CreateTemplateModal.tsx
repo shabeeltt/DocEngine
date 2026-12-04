@@ -130,9 +130,9 @@ export default function CreateTemplateModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <div className="w-full max-w-lg border border-theme bg-surface rounded-lg p-6 shadow-2xl">
+      <div className="w-full max-w-lg border border-theme bg-surface rounded-md p-6 shadow-xl">
         <div className="flex items-center justify-between mb-5">
-          <h2 className="text-base font-bold text-primary tracking-tight">
+          <h2 className="text-base font-semibold text-primary tracking-tight">
             Create Document Template
           </h2>
           <button
@@ -160,8 +160,8 @@ export default function CreateTemplateModal({
               placeholder="e.g. Standard Commercial Invoice"
               autoFocus
               aria-invalid={Boolean(nameError)}
-              className={`w-full h-9 px-3 text-xs bg-surface border rounded-lg text-primary placeholder:text-muted focus:outline-none transition-colors ${
-                nameError ? "border-red-500 focus:border-red-500" : "border-theme focus:border-terracotta"
+              className={`w-full h-9 px-3 text-xs bg-surface border rounded-md text-primary placeholder:text-muted focus:outline-none transition-colors ${
+                nameError ? "border-red-500 focus:border-red-500" : "border-theme focus:border-muted"
               }`}
             />
             {nameError && <p className="text-[11px] text-red-500 mt-1">{nameError}</p>}
@@ -175,7 +175,7 @@ export default function CreateTemplateModal({
               <button
                 type="button"
                 onClick={() => setPreset("invoice")}
-                className={`p-3.5 flex flex-col justify-start items-start text-left h-full border rounded-lg transition-colors cursor-pointer ${
+                className={`p-3.5 flex flex-col justify-start items-start text-left h-full border rounded-md transition-colors cursor-pointer ${
                   preset === "invoice"
                     ? "border-terracotta bg-surface-subtle"
                     : "border-theme bg-surface hover:border-terracotta/50"
@@ -190,7 +190,7 @@ export default function CreateTemplateModal({
               <button
                 type="button"
                 onClick={() => setPreset("blank")}
-                className={`p-3.5 flex flex-col justify-start items-start text-left h-full border rounded-lg transition-colors cursor-pointer ${
+                className={`p-3.5 flex flex-col justify-start items-start text-left h-full border rounded-md transition-colors cursor-pointer ${
                   preset === "blank"
                     ? "border-terracotta bg-surface-subtle"
                     : "border-theme bg-surface hover:border-terracotta/50"
@@ -214,7 +214,7 @@ export default function CreateTemplateModal({
                   key={size}
                   type="button"
                   onClick={() => setPageSize(size)}
-                  className={`flex-1 py-1.5 text-xs font-semibold border rounded-lg transition-colors cursor-pointer ${
+                  className={`flex-1 py-1.5 text-xs font-semibold border rounded-md transition-colors cursor-pointer ${
                     pageSize === size
                       ? "border-terracotta bg-surface-subtle text-primary"
                       : "border-theme bg-surface text-muted hover:border-terracotta/50"
@@ -242,7 +242,7 @@ export default function CreateTemplateModal({
             <button
               type="submit"
               disabled={busy}
-              className="px-4 py-1.5 bg-nav-btn font-semibold text-xs rounded-md transition-all duration-200 cursor-pointer disabled:opacity-85 disabled:cursor-wait shadow-sm flex items-center gap-1.5"
+              className="px-4 py-1.5 bg-nav-btn font-semibold text-xs rounded-md transition-all duration-200 cursor-pointer disabled:opacity-85 disabled:cursor-wait flex items-center gap-1.5"
             >
               {busy ? (
                 <>

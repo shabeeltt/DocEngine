@@ -54,28 +54,29 @@ export default function ConsoleClient({
 
   return (
     <div className="space-y-4">
-      {/* tabs */}
-      <div className="flex items-center gap-1 border-b border-theme">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveTab(tab.id)}
-            className={`-mb-px h-9 px-3 flex items-center gap-1.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
-              activeTab === tab.id
-                ? "border-terracotta text-primary"
-                : "border-transparent text-muted hover:text-primary"
-            }`}
-          >
-            {tab.label}
-            <span className="text-[10px] font-mono text-muted tabular-nums">{tab.count}</span>
-          </button>
-        ))}
+      {/* tabs, with search and the main action on the same line (stacked on phones) */}
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center border-b border-theme">
+        <div className="flex items-center gap-1">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`-mb-px h-9 px-3 flex items-center gap-1.5 text-xs font-medium whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                activeTab === tab.id
+                  ? "border-terracotta text-primary"
+                  : "border-transparent text-muted hover:text-primary"
+              }`}
+            >
+              {tab.label}
+              <span className="text-[10px] font-mono text-muted tabular-nums">{tab.count}</span>
+            </button>
+          ))}
+        </div>
 
-        {/* search and action for the active tab sit on the tab line */}
-        <div className="ml-auto mb-1.5 flex items-center gap-2">
+        <div className="sm:ml-auto sm:mb-1.5 flex items-center gap-2">
           {showSearch && (
-            <div className="relative">
+            <div className="relative flex-1 sm:flex-none">
               <input
                 ref={searchRef}
                 type="text"
@@ -89,9 +90,9 @@ export default function ConsoleClient({
                   }
                 }}
                 placeholder="Search templates"
-                className="h-8 w-56 pl-3 pr-12 text-xs bg-surface border border-theme rounded-lg text-primary placeholder:text-muted focus:outline-none focus:border-terracotta transition-colors"
+                className="h-8 w-full sm:w-56 pl-3 pr-12 text-xs bg-surface border border-theme rounded-md text-primary placeholder:text-muted focus:outline-none focus:border-muted transition-colors"
               />
-              <kbd className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-muted pointer-events-none">
+              <kbd className="hidden sm:block absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-muted pointer-events-none">
                 Ctrl F
               </kbd>
             </div>
@@ -103,7 +104,7 @@ export default function ConsoleClient({
               onClick={() =>
                 activeTab === "templates" ? setIsCreateTemplateOpen(true) : setIsCreateKeyOpen(true)
               }
-              className="h-8 px-3 bg-nav-btn font-semibold text-xs rounded-lg transition-colors cursor-pointer shrink-0"
+              className="h-8 px-3 bg-nav-btn font-medium text-xs rounded-md transition-colors cursor-pointer shrink-0"
             >
               {activeTab === "templates" ? "New template" : "New API key"}
             </button>

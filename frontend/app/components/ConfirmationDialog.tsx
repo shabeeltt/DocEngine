@@ -11,14 +11,14 @@ interface ConfirmationDialogProps {
   cancelLabel?: string;
   variant?: "danger" | "primary";
   isLoading?: boolean;
-  requireVerificationText?: string; // e.g. "DELETE"
-  verificationPrompt?: string;
+  // when set, the user has to type this word before confirming
+  requireVerificationText?: string;
   errorMessage?: string | null;
   onConfirm: () => void;
   onClose: () => void;
 }
 
-// reusable modal dialog with single or double confirmation for non-reversible actions
+// small confirm dialog, optionally asks the user to type a word first
 export default function ConfirmationDialog({
   isOpen,
   title,
@@ -28,31 +28,24 @@ export default function ConfirmationDialog({
   variant = "danger",
   isLoading = false,
   requireVerificationText,
-  verificationPrompt,
   errorMessage,
   onConfirm,
   onClose,
 }: ConfirmationDialogProps) {
-  const [step, setStep] = useState<1 | 2>(1);
   const [typedText, setTypedText] = useState("");
 
-  // reset state each time the modal opens
+  // clear the typed word each time the dialog opens
   const [wasOpen, setWasOpen] = useState(isOpen);
   if (isOpen !== wasOpen) {
     setWasOpen(isOpen);
-    if (isOpen) {
-      setStep(1);
-      setTypedText("");
-    }
+    if (isOpen) setTypedText("");
   }
 
-  // dismiss on escape key
+  // close on escape
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !isLoading) {
-        onClose();
-      }
+      if (e.key === "Escape" && !isLoading) onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
@@ -60,133 +53,63 @@ export default function ConfirmationDialog({
 
   if (!isOpen) return null;
 
-  const isDoubleConfirm = Boolean(requireVerificationText);
-  const isInputValid =
-    !isDoubleConfirm ||
-    typedText.trim() === requireVerificationText;
+  const canConfirm =
+    !isLoading && (!requireVerificationText || typedText.trim() === requireVerificationText);
 
-  const handleNextOrConfirm = () => {
-    if (isDoubleConfirm && step === 1) {
-      setStep(2);
-      return;
-    }
-    onConfirm();
-  };
-
-  const handleClose = () => {
-    setStep(1);
-    setTypedText("");
-    onClose();
-  };
+  const confirmStyle =
+    variant === "danger" ? "bg-red-600 hover:bg-red-700 text-white" : "bg-nav-btn";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <div className="w-full max-w-md border border-theme bg-surface rounded-xl p-6 shadow-2xl ring-1 ring-black/5 dark:ring-white/10">
-        {step === 1 ? (
-          <div>
-            <h3 className="text-base font-bold text-primary tracking-tight">
-              {title}
-            </h3>
-            <p className="text-xs text-muted mt-2 leading-relaxed">
-              {description}
-            </p>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+      onClick={() => !isLoading && onClose()}
+    >
+      <div
+        className="w-full max-w-sm border border-theme bg-surface rounded-lg p-5 shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h3 className="text-sm font-semibold text-primary">{title}</h3>
+        <p className="text-xs text-muted mt-1.5 leading-relaxed break-words">{description}</p>
 
-            {errorMessage && (
-              <div className="mt-3 p-2.5 rounded-lg border border-red-500/30 bg-red-500/10 text-xs text-red-500 font-medium">
-                {errorMessage}
-              </div>
-            )}
-
-            <div className="flex justify-end items-center gap-2.5 mt-6 pt-4 border-t border-theme">
-              <button
-                type="button"
-                onClick={handleClose}
-                disabled={isLoading}
-                className="px-3.5 py-2 text-xs font-medium text-muted hover:text-primary transition-colors cursor-pointer disabled:opacity-50 border border-theme bg-surface-subtle hover:bg-surface rounded-lg"
-              >
-                {cancelLabel}
-              </button>
-              <button
-                type="button"
-                onClick={handleNextOrConfirm}
-                disabled={isLoading}
-                className={`px-4 py-2 font-semibold text-xs rounded-lg transition-colors cursor-pointer disabled:opacity-50 shadow-xs flex items-center gap-1.5 ${
-                  variant === "danger"
-                    ? "bg-red-600 hover:bg-red-700 text-white"
-                    : "bg-nav-btn text-white"
-                }`}
-              >
-                {isLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>{isLoading ? "Processing..." : isDoubleConfirm ? "Continue" : confirmLabel}</span>
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div>
-            <div className="text-[11px] font-bold text-red-500 uppercase tracking-wider mb-1.5">
-              Non-Reversible Action
-            </div>
-
-            <h3 className="text-base font-bold text-primary tracking-tight mt-1">
-              Final Confirmation
-            </h3>
-            <p className="text-xs text-muted mt-1.5 leading-relaxed">
-              {verificationPrompt ||
-                "This action cannot be undone. All layout blocks, variable mappings, and configurations for this template will be permanently destroyed."}
-            </p>
-
-            <div className="mt-4">
-              <label
-                htmlFor="verification-input"
-                className="block text-xs font-semibold text-primary mb-1.5"
-              >
-                To confirm, type &apos;
-                <span
-                  className="font-mono text-red-500 font-bold select-all"
-                  title="Click to select"
-                >
-                  {requireVerificationText}
-                </span>
-                &apos; below:
-              </label>
-              <input
-                id="verification-input"
-                type="text"
-                value={typedText}
-                onChange={(e) => setTypedText(e.target.value)}
-                autoFocus
-                placeholder={`Type ${requireVerificationText} to confirm`}
-                className="w-full h-10 px-3 text-xs font-mono bg-surface-subtle border border-theme rounded-lg text-primary placeholder:text-muted focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500/30 transition-all"
-              />
-            </div>
-
-            {errorMessage && (
-              <div className="mt-3 p-2.5 rounded-lg border border-red-500/30 bg-red-500/10 text-xs text-red-500 font-medium">
-                {errorMessage}
-              </div>
-            )}
-
-            <div className="flex justify-end items-center gap-2.5 mt-6 pt-4 border-t border-theme">
-              <button
-                type="button"
-                onClick={handleClose}
-                disabled={isLoading}
-                className="px-3.5 py-2 text-xs font-medium text-muted hover:text-primary transition-colors cursor-pointer disabled:opacity-50 border border-theme bg-surface-subtle hover:bg-surface rounded-lg"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleNextOrConfirm}
-                disabled={!isInputValid || isLoading}
-                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-semibold text-xs rounded-lg transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-xs flex items-center gap-1.5"
-              >
-                {isLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>{isLoading ? "Deleting..." : confirmLabel}</span>
-              </button>
-            </div>
+        {requireVerificationText && (
+          <div className="mt-4">
+            <label htmlFor="verification-input" className="block text-xs text-muted mb-1.5">
+              Type <span className="font-mono font-semibold text-primary select-all">{requireVerificationText}</span> to confirm
+            </label>
+            <input
+              id="verification-input"
+              type="text"
+              value={typedText}
+              onChange={(e) => setTypedText(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && canConfirm && onConfirm()}
+              autoFocus
+              autoComplete="off"
+              className="w-full h-8 px-2.5 text-xs font-mono bg-surface-subtle border border-theme rounded-md text-primary focus:outline-none focus:border-muted"
+            />
           </div>
         )}
+
+        {errorMessage && <p className="mt-3 text-xs text-red-600">{errorMessage}</p>}
+
+        <div className="flex justify-end gap-2 mt-5">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isLoading}
+            className="h-8 px-3 text-xs font-medium border border-theme bg-surface hover:bg-surface-subtle text-primary rounded-md cursor-pointer disabled:opacity-50"
+          >
+            {cancelLabel}
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={!canConfirm}
+            className={`h-8 px-3 text-xs font-medium rounded-md cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 ${confirmStyle}`}
+          >
+            {isLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            <span>{confirmLabel}</span>
+          </button>
+        </div>
       </div>
     </div>
   );

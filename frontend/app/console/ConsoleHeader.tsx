@@ -26,13 +26,13 @@ export default function ConsoleHeader({ userName, userEmail }: ConsoleHeaderProp
 
   return (
     <>
-      <header className="h-12 border-b border-theme bg-surface px-6 flex items-center justify-between sticky top-0 z-30">
+      <header className="h-12 border-b border-theme bg-surface px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30">
         <div className="flex items-center gap-6">
           <Link href="/" className="flex items-center gap-2 text-primary">
             <Logo size={24} />
-            <span className="font-bold text-sm tracking-tight">DocEngine</span>
-            <span className="text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded bg-surface-subtle border border-theme text-muted">
-              Console
+            <span className="font-semibold text-sm tracking-tight">DocEngine</span>
+            <span className="hidden sm:inline text-[11px] text-muted">
+              / Console
             </span>
           </Link>
         </div>
@@ -47,11 +47,11 @@ export default function ConsoleHeader({ userName, userEmail }: ConsoleHeaderProp
 
           <ThemeToggle />
 
-          <div className="h-4 w-[1px] bg-theme" />
+          <div className="hidden sm:block h-4 w-px bg-theme" />
 
           <div className="flex items-center gap-2">
             <span
-              className="text-muted font-medium text-[11px] max-w-[160px] truncate"
+              className="hidden sm:inline text-muted font-medium text-[11px] max-w-[160px] truncate"
               title={userEmail}
             >
               {userName || userEmail}
@@ -70,11 +70,10 @@ export default function ConsoleHeader({ userName, userEmail }: ConsoleHeaderProp
       {/* reusable sign out confirmation dialog */}
       <ConfirmationDialog
         isOpen={showConfirm}
-        title="Sign out of DocEngine"
-        description="Are you sure you want to end your session? You will need to sign in again to access your templates."
-        confirmLabel="Confirm Sign Out"
-        cancelLabel="Cancel"
-        variant="danger"
+        title="Sign out"
+        description="You will need to sign in again to see your templates."
+        confirmLabel="Sign out"
+        variant="primary"
         isLoading={isSigningOut}
         onConfirm={handleSignOut}
         onClose={() => setShowConfirm(false)}

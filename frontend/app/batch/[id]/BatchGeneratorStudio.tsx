@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useMemo, useRef, useEffect, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useMemo, useRef, useEffect } from "react";
+import Link from "next/link";
 import { TemplateModel } from "../../utils/templateTypes";
 import { extractTemplateVariables } from "../../utils/templateCompiler";
 import CodeSnippetBlock from "../../components/CodeSnippetBlock";
@@ -31,16 +31,6 @@ interface BatchRecord {
 }
 
 export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioProps) {
-  const router = useRouter();
-
-  const handleBack = () => {
-    setNavTarget("back");
-    startNavigationTransition(() => {
-      // always load the console fresh so new or edited templates show up
-      router.push("/console");
-    });
-  };
-
   const variables = useMemo(() => {
     return extractTemplateVariables(template.sections);
   }, [template.sections]);
@@ -107,16 +97,6 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
   const [isPackagingZip, setIsPackagingZip] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
   const [activeApiView, setActiveApiView] = useState(false);
-  const [isNavigating, startNavigationTransition] = useTransition();
-  const [navTarget, setNavTarget] = useState<string | null>(null);
-
-  const handleNav = (target: string, path: string) => {
-    setNavTarget(target);
-    startNavigationTransition(() => {
-      router.push(path);
-    });
-  };
-
   const cancelBatchRef = useRef(false);
   const createdUrlsRef = useRef<string[]>([]);
 
@@ -374,35 +354,14 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
       {/* top navbar */}
       <header className="h-14 border-b border-theme bg-surface px-6 flex items-center justify-between sticky top-0 z-20">
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={handleBack}
-            onMouseEnter={() => router.prefetch("/console")}
-            disabled={isNavigating}
-            className={`px-2.5 py-1.5 border font-semibold text-xs rounded-lg transition-all duration-200 flex items-center gap-1.5 cursor-pointer disabled:cursor-wait shadow-xs shrink-0 ${
-              isNavigating && navTarget === "back"
-                ? "border-theme bg-surface text-muted"
-                : "border-theme bg-surface-subtle hover:bg-surface hover:border-terracotta/50 text-primary"
-            }`}
-            title="Go back"
+          <Link
+            href="/console"
+            className="px-2.5 py-1.5 border border-theme bg-surface-subtle hover:bg-surface text-primary font-medium text-xs rounded-md transition-colors"
           >
-            {isNavigating && navTarget === "back" ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-muted" />
-            ) : (
-              <svg
-                className="w-3.5 h-3.5 text-muted transition-colors"
-                fill="none"
-                viewBox="0 0 24 24"
-                strokeWidth="2.5"
-                stroke="currentColor"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
-              </svg>
-            )}
-            <span>{isNavigating && navTarget === "back" ? "Returning..." : "Back"}</span>
-          </button>
+            Back
+          </Link>
           <div className="h-4 w-[1px] bg-theme" />
-          <h1 className="font-bold text-sm tracking-tight text-primary flex items-center gap-2">
+          <h1 className="font-semibold text-sm tracking-tight text-primary flex items-center gap-2">
             <span>{template.name}</span>
             <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-subtle border border-theme text-muted">
               Batch Generator
@@ -413,30 +372,16 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
         <div className="flex items-center gap-2">
           <button
             onClick={() => setActiveApiView(!activeApiView)}
-            className="px-3 py-1.5 border border-theme hover:border-terracotta/40 bg-surface-subtle font-medium text-xs rounded-lg transition-colors cursor-pointer"
+            className="px-3 py-1.5 border border-theme hover:border-terracotta/40 bg-surface-subtle font-medium text-xs rounded-md transition-colors cursor-pointer"
           >
             {activeApiView ? "Hide API Info" : "Developer REST API"}
           </button>
-          <button
-            type="button"
-            onClick={() => handleNav("designer", `/editor/${template.id}`)}
-            onMouseEnter={() => router.prefetch(`/editor/${template.id}`)}
-            disabled={isNavigating}
-            className={`px-3 py-1.5 border font-medium text-xs rounded-lg transition-all duration-200 flex items-center gap-1.5 cursor-pointer disabled:cursor-wait shadow-xs ${
-              isNavigating && navTarget === "designer"
-                ? "border-terracotta bg-surface text-terracotta ring-1 ring-terracotta/30"
-                : "border-theme hover:border-terracotta/40 bg-surface-subtle text-primary"
-            }`}
+          <Link
+            href={`/editor/${template.id}`}
+            className="px-3 py-1.5 border border-theme bg-surface-subtle hover:bg-surface text-primary font-medium text-xs rounded-md transition-colors"
           >
-            {isNavigating && navTarget === "designer" ? (
-              <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-terracotta" />
-                <span>Opening Designer...</span>
-              </>
-            ) : (
-              <span>Open Designer</span>
-            )}
-          </button>
+            Open editor
+          </Link>
         </div>
       </header>
 
@@ -444,10 +389,10 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
       <main className="flex-1 w-full px-6 lg:px-10 py-6 space-y-5">
         {/* developer rest api panel */}
         {activeApiView && (
-          <div className="border border-theme bg-surface rounded-xl p-5 shadow-xs">
+          <div className="border border-theme bg-surface rounded-lg p-5">
             <div className="flex items-center justify-between pb-3 border-b border-theme">
               <div>
-                <h2 className="text-xs font-bold text-primary tracking-tight">
+                <h2 className="text-xs font-semibold text-primary tracking-tight">
                   Developer REST API Endpoint
                 </h2>
                 <p className="text-[11px] text-muted mt-0.5">
@@ -475,9 +420,9 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
         )}
 
         {/* variables & download template header bar */}
-        <div className="border border-theme bg-surface rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs">
+        <div className="border border-theme bg-surface rounded-lg p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h2 className="text-xs font-bold uppercase tracking-wider text-muted">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
               Template Variables ({variables.length})
             </h2>
             <div className="mt-2 flex flex-wrap gap-1.5 items-center">
@@ -503,7 +448,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
             <button
               type="button"
               onClick={() => exportSampleSpreadsheet(variables, template.sampleData, "xlsx", template.name)}
-              className="px-3 py-1.5 border border-theme hover:border-terracotta/40 bg-surface-subtle text-xs font-medium rounded-lg cursor-pointer transition-colors flex items-center gap-1.5 shadow-xs"
+              className="px-3 py-1.5 border border-theme hover:border-terracotta/40 bg-surface-subtle text-xs font-medium rounded-md cursor-pointer transition-colors flex items-center gap-1.5"
               title="Download an Excel file pre-filled with matching column headers"
             >
               <span>Download Excel Template</span>
@@ -511,14 +456,14 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
             <button
               type="button"
               onClick={() => exportSampleSpreadsheet(variables, template.sampleData, "csv", template.name)}
-              className="px-2.5 py-1.5 border border-theme hover:border-terracotta/40 bg-surface-subtle text-xs font-medium rounded-lg cursor-pointer transition-colors flex items-center gap-1 shadow-xs"
+              className="px-2.5 py-1.5 border border-theme hover:border-terracotta/40 bg-surface-subtle text-xs font-medium rounded-md cursor-pointer transition-colors flex items-center gap-1"
               title="Download a CSV template"
             >
               <span>CSV</span>
             </button>
 
             {/* upload spreadsheet file */}
-            <label className="px-3.5 py-1.5 bg-nav-btn font-semibold text-xs rounded-lg cursor-pointer transition-colors flex items-center gap-1.5 shadow-xs">
+            <label className="px-3.5 py-1.5 bg-nav-btn font-semibold text-xs rounded-md cursor-pointer transition-colors flex items-center gap-1.5">
               <span>Upload Spreadsheet</span>
               <input
                 type="file"
@@ -540,7 +485,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                 setUploadNotice(null);
                 setParseError(null);
               }}
-              className="px-3 py-1.5 border border-theme hover:border-terracotta/40 bg-surface-subtle text-xs font-medium rounded-lg cursor-pointer transition-colors"
+              className="px-3 py-1.5 border border-theme hover:border-terracotta/40 bg-surface-subtle text-xs font-medium rounded-md cursor-pointer transition-colors"
             >
               Reset
             </button>
@@ -549,7 +494,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
 
         {/* upload feedback notice */}
         {uploadNotice && (
-          <div className="p-3 bg-surface border border-green-500/30 rounded-xl text-xs text-green-600 flex items-center justify-between shadow-xs">
+          <div className="p-3 bg-surface border border-green-500/30 rounded-lg text-xs text-green-600 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span>{uploadNotice}</span>
             </div>
@@ -567,17 +512,17 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
 
         {/* parse error notice */}
         {parseError && (
-          <div className="p-3 bg-surface border border-red-500/30 rounded-xl text-xs text-red-500 flex items-center gap-2 shadow-xs">
+          <div className="p-3 bg-surface border border-red-500/30 rounded-lg text-xs text-red-500 flex items-center gap-2">
             <span>{parseError}</span>
           </div>
         )}
 
         {/* visual spreadsheet column mapping card */}
         {uploadedHeaders.length > 0 && (
-          <div className="border border-theme bg-surface rounded-xl p-5 shadow-xs">
+          <div className="border border-theme bg-surface rounded-lg p-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-theme gap-2">
               <div>
-                <h3 className="text-xs font-bold text-primary tracking-tight flex items-center gap-2">
+                <h3 className="text-xs font-semibold text-primary tracking-tight flex items-center gap-2">
                   <span>Spreadsheet Column Mapping</span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-surface-subtle border border-theme text-muted">
                     {uploadedHeaders.length} columns in file
@@ -595,7 +540,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                 <button
                   type="button"
                   onClick={() => setIsMappingOpen(!isMappingOpen)}
-                  className="px-2.5 py-1 text-xs font-semibold border border-theme rounded-lg bg-surface-subtle hover:bg-surface transition-colors cursor-pointer"
+                  className="px-2.5 py-1 text-xs font-semibold border border-theme rounded-md bg-surface-subtle hover:bg-surface transition-colors cursor-pointer"
                 >
                   {isMappingOpen ? "Collapse Mapping" : "Edit Mapping"}
                 </button>
@@ -611,14 +556,14 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                   return (
                     <div
                       key={variable}
-                      className={`p-3 rounded-xl border transition-colors flex flex-col gap-2 ${
+                      className={`p-3 rounded-lg border transition-colors flex flex-col gap-2 ${
                         mappedCol
                           ? "border-theme bg-surface-subtle/40"
                           : "border-terracotta/40 bg-terracotta/5"
                       }`}
                     >
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-mono font-bold text-terracotta">
+                        <span className="text-xs font-mono font-semibold text-terracotta">
                           {`{{${variable}}}`}
                         </span>
                         {mappedCol ? (
@@ -635,7 +580,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                       <select
                         value={mappedCol}
                         onChange={(e) => handleMappingChange(variable, e.target.value)}
-                        className="w-full h-8 px-2 text-xs bg-surface border border-theme rounded-lg text-primary focus:outline-none focus:border-terracotta transition-colors font-medium cursor-pointer"
+                        className="w-full h-8 px-2 text-xs bg-surface border border-theme rounded-md text-primary focus:outline-none focus:border-muted transition-colors font-medium cursor-pointer"
                       >
                         <option value="">-- Choose column from Excel --</option>
                         {uploadedHeaders.map((header) => {
@@ -670,7 +615,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
         )}
 
         {/* table container */}
-        <div className="border border-theme bg-surface rounded-xl overflow-hidden shadow-xs">
+        <div className="border border-theme bg-surface rounded-lg overflow-hidden">
           <div className="flex items-center justify-between border-b border-theme px-4 py-2.5 bg-surface-subtle">
             <div className="flex items-center gap-1">
               <button
@@ -678,7 +623,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                 onClick={() => setActiveInputMode("table")}
                 className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                   activeInputMode === "table"
-                    ? "bg-surface text-primary shadow-xs"
+                    ? "bg-surface text-primary"
                     : "text-muted hover:text-primary"
                 }`}
               >
@@ -696,7 +641,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                 }}
                 className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                   activeInputMode === "csv_raw"
-                    ? "bg-surface text-primary shadow-xs"
+                    ? "bg-surface text-primary"
                     : "text-muted hover:text-primary"
                 }`}
               >
@@ -710,7 +655,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                 }}
                 className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                   activeInputMode === "json_raw"
-                    ? "bg-surface text-primary shadow-xs"
+                    ? "bg-surface text-primary"
                     : "text-muted hover:text-primary"
                 }`}
               >
@@ -724,7 +669,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                   type="button"
                   onClick={handleDownloadZip}
                   disabled={isPackagingZip}
-                  className="px-3.5 py-1.5 bg-surface border border-theme hover:border-terracotta/40 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs disabled:opacity-50"
+                  className="px-3.5 py-1.5 bg-surface border border-theme hover:border-terracotta/40 text-xs font-semibold rounded-md transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
                   title="Download all rendered PDFs in a single clean ZIP archive"
                 >
                   {isPackagingZip && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
@@ -740,7 +685,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                 <button
                   type="button"
                   onClick={handleCancelBatch}
-                  className="px-3 py-1.5 border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-red-500 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                  className="px-3 py-1.5 border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-red-500 text-xs font-semibold rounded-md transition-colors cursor-pointer"
                 >
                   Stop Batch
                 </button>
@@ -750,7 +695,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                 type="button"
                 onClick={handleStartBatch}
                 disabled={isProcessingBatch || records.length === 0}
-                className="px-4 py-1.5 bg-nav-btn font-semibold text-xs rounded-lg transition-colors cursor-pointer shadow-xs disabled:opacity-50 flex items-center gap-1.5"
+                className="px-4 py-1.5 bg-nav-btn font-semibold text-xs rounded-md transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
               >
                 {isProcessingBatch && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>
@@ -774,7 +719,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                 <button
                   type="button"
                   onClick={handleApplyRawData}
-                  className="px-3 py-1 bg-nav-btn font-semibold text-xs rounded-lg transition-colors cursor-pointer shadow-xs"
+                  className="px-3 py-1 bg-nav-btn font-semibold text-xs rounded-md transition-colors cursor-pointer"
                 >
                   Parse & Load Table
                 </button>
@@ -784,7 +729,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                 value={rawText}
                 onChange={(e) => setRawText(e.target.value)}
                 rows={12}
-                className="w-full font-mono text-xs p-3 bg-page border border-theme rounded-lg text-primary focus:outline-none focus:border-terracotta transition-colors resize-y"
+                className="w-full font-mono text-xs p-3 bg-page border border-theme rounded-md text-primary focus:outline-none focus:border-muted transition-colors resize-y"
                 placeholder={
                   activeInputMode === "csv_raw"
                     ? "invoice_no,customer_name,grand_total\nINV-01,Acme Corp,$120.00"
@@ -859,7 +804,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                                 return next;
                               });
                             }}
-                            className="w-full px-2 py-1 bg-transparent hover:bg-surface-subtle focus:bg-surface border border-transparent hover:border-theme focus:border-terracotta rounded text-[11px] font-mono text-primary outline-none transition-colors"
+                            className="w-full px-2 py-1 bg-transparent hover:bg-surface-subtle focus:bg-surface border border-transparent hover:border-theme focus:border-muted rounded text-[11px] font-mono text-primary outline-none transition-colors"
                             placeholder="empty"
                           />
                         </td>
@@ -871,7 +816,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                             <a
                               href={rec.pdfUrl}
                               download={`${template.name.toLowerCase().replace(/[^a-z0-9]/g, "-")}-${rec.data.invoice_no || idx + 1}.pdf`}
-                              className="px-2.5 py-1 bg-nav-btn font-semibold text-[11px] rounded-md transition-colors shadow-xs flex items-center gap-1"
+                              className="px-2.5 py-1 bg-nav-btn font-semibold text-[11px] rounded-md transition-colors flex items-center gap-1"
                             >
                               <span>PDF</span>
                             </a>

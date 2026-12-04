@@ -98,8 +98,8 @@ export default function ApiKeyList({
 
   if (apiKeys.length === 0) {
     return (
-      <div className="border border-dashed border-theme rounded-xl p-8 text-center bg-surface flex flex-col items-center justify-center">
-        <h3 className="text-sm font-bold text-primary tracking-tight">
+      <div className="border border-dashed border-theme rounded-lg p-8 text-center bg-surface flex flex-col items-center justify-center">
+        <h3 className="text-sm font-semibold text-primary tracking-tight">
           No API keys found
         </h3>
         <p className="text-xs text-muted mt-1 max-w-sm leading-normal">
@@ -108,7 +108,7 @@ export default function ApiKeyList({
         <button
           type="button"
           onClick={onOpenCreate}
-          className="mt-4 px-4 py-2 bg-nav-btn font-semibold text-xs rounded-lg transition-colors cursor-pointer shadow-sm"
+          className="mt-4 px-4 py-2 bg-nav-btn font-semibold text-xs rounded-md transition-colors cursor-pointer"
         >
           Generate First API Key
         </button>
@@ -117,7 +117,7 @@ export default function ApiKeyList({
   }
 
   return (
-    <div className="border border-theme bg-surface rounded-xl overflow-hidden shadow-xs">
+    <div className="border border-theme bg-surface rounded-lg overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs border-collapse">
           <thead>
@@ -170,7 +170,7 @@ export default function ApiKeyList({
                           setRegenerateError(null);
                           setKeyToRegenerate(key);
                         }}
-                        className="px-2.5 py-1 text-[11px] font-semibold border border-theme bg-surface-subtle hover:bg-surface text-primary rounded-lg transition-colors cursor-pointer"
+                        className="px-2.5 py-1 text-[11px] font-semibold border border-theme bg-surface-subtle hover:bg-surface text-primary rounded-md transition-colors cursor-pointer"
                         title="Regenerate this key and replace it with a fresh secret"
                       >
                         Regenerate
@@ -197,9 +197,9 @@ export default function ApiKeyList({
       {/* regenerate confirmation dialog with loader */}
       <ConfirmationDialog
         isOpen={Boolean(keyToRegenerate)}
-        title="Regenerate API Secret Key"
-        description={`Are you sure you want to regenerate "${keyToRegenerate?.name}"? Your existing secret key will immediately stop working, and you will receive a brand new key to replace it in your backend services.`}
-        confirmLabel="Regenerate Key"
+        title="Regenerate key"
+        description={`The current secret for "${keyToRegenerate?.name}" stops working right away. You get a new one to copy.`}
+        confirmLabel="Regenerate"
         cancelLabel="Cancel"
         variant="danger"
         isLoading={isRegenerating || isRefreshing}
@@ -216,9 +216,9 @@ export default function ApiKeyList({
       {/* revoke confirmation dialog */}
       <ConfirmationDialog
         isOpen={Boolean(keyToRevoke)}
-        title="Revoke API Key"
-        description={`Are you sure you want to revoke the key "${keyToRevoke?.name}"? Any service or script using this key will immediately be denied access.`}
-        confirmLabel="Revoke Key"
+        title="Revoke key"
+        description={`Anything using "${keyToRevoke?.name}" will be denied from now on.`}
+        confirmLabel="Revoke"
         cancelLabel="Cancel"
         variant="danger"
         isLoading={isRevoking || isRefreshing}

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import { Loader2, GripVertical } from "lucide-react";
+import { useState, useEffect } from "react";
+import Link from "next/link";
+import { GripVertical } from "lucide-react";
 import QRCode from "qrcode";
 import { generateBarcodeDataUrl } from "../../utils/barcodeGenerator";
 import { createClient } from "../../utils/supabase/client";
@@ -28,38 +28,14 @@ interface TemplateEditorStudioProps {
 export default function TemplateEditorStudio({
   initialTemplate,
 }: TemplateEditorStudioProps) {
-  const router = useRouter();
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [template, setTemplate] = useState<TemplateModel & { id: string }>(initialTemplate);
   const [description, setDescription] = useState(initialTemplate.description || "");
-  const [isNavigating, startNavigationTransition] = useTransition();
-  const [navTarget, setNavTarget] = useState<string | null>(null);
-
-  const handleNav = (target: string, path: string) => {
-    if (hasUnsavedChanges) {
-      const confirmLeave = window.confirm(
-        "You have unsaved changes to this template. Are you sure you want to leave without saving?"
-      );
-      if (!confirmLeave) return;
+  // ask before leaving with unsaved changes, cancel the link click if the user says no
+  const confirmLeave = (e: React.MouseEvent) => {
+    if (hasUnsavedChanges && !window.confirm("You have unsaved changes. Leave without saving?")) {
+      e.preventDefault();
     }
-    setNavTarget(target);
-    startNavigationTransition(() => {
-      router.push(path);
-    });
-  };
-
-  const handleBack = () => {
-    if (hasUnsavedChanges) {
-      const confirmLeave = window.confirm(
-        "You have unsaved changes to this template. Are you sure you want to leave without saving?"
-      );
-      if (!confirmLeave) return;
-    }
-    setNavTarget("back");
-    startNavigationTransition(() => {
-      // always load the console fresh so new or edited templates show up
-      router.push("/console");
-    });
   };
 
   // protect from accidental tab close or page reload when unsaved changes exist
@@ -398,33 +374,13 @@ export default function TemplateEditorStudio({
       <header className="h-14 shrink-0 border-b border-theme bg-surface px-5 flex items-center justify-between z-30 relative">
         {/* left: back button & template title */}
         <div className="flex items-center gap-3 z-10">
-          <button
-            type="button"
-            onClick={handleBack}
-            onMouseEnter={() => router.prefetch("/console")}
-            disabled={isNavigating}
-            className={`px-2.5 py-1.5 border font-semibold text-xs rounded-lg transition-all duration-200 flex items-center gap-1.5 cursor-pointer disabled:cursor-wait shadow-xs shrink-0 ${
-              isNavigating && navTarget === "back"
-                ? "border-theme bg-surface text-muted"
-                : "border-theme bg-surface-subtle hover:bg-surface hover:border-terracotta/50 text-primary"
-            }`}
-            title="Go back"
+          <Link
+            href="/console"
+            onClick={confirmLeave}
+            className="px-2.5 py-1.5 border border-theme bg-surface-subtle hover:bg-surface text-primary font-medium text-xs rounded-md transition-colors shrink-0"
           >
-            {isNavigating && navTarget === "back" ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-muted" />
-            ) : (
-              <svg
-                className="w-3.5 h-3.5 text-muted transition-colors"
-                fill="none"
-                viewBox="0 0 24 24"
-                strokeWidth="2.5"
-                stroke="currentColor"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
-              </svg>
-            )}
-            <span>{isNavigating && navTarget === "back" ? "Returning..." : "Back"}</span>
-          </button>
+            Back
+          </Link>
           <div className="h-4 w-[1px] bg-theme" />
 
           {/* template name field - clean inline editable */}
@@ -436,7 +392,7 @@ export default function TemplateEditorStudio({
               setHasUnsavedChanges(true);
             }}
             placeholder="Untitled Template"
-            className="h-8 px-2.5 text-sm font-bold text-primary bg-transparent hover:bg-surface-subtle focus:bg-surface border border-transparent hover:border-theme focus:border-terracotta rounded-lg transition-colors outline-none w-48 sm:w-64 tracking-tight"
+            className="h-8 px-2.5 text-sm font-semibold text-primary bg-transparent hover:bg-surface-subtle focus:bg-surface border border-transparent hover:border-theme focus:border-muted rounded-md transition-colors outline-none w-48 sm:w-64 tracking-tight"
             title="Click to rename template"
           />
         </div>
@@ -446,7 +402,7 @@ export default function TemplateEditorStudio({
           <button
             type="button"
             onClick={() => setActiveTab("page")}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer flex items-center gap-2 shadow-xs ${
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition-all cursor-pointer flex items-center gap-2 ${
               activeTab === "page"
                 ? "border-terracotta bg-surface-subtle text-primary ring-1 ring-terracotta/30"
                 : "border-theme bg-surface-subtle hover:bg-surface hover:border-terracotta/50 text-muted hover:text-primary"
@@ -472,27 +428,13 @@ export default function TemplateEditorStudio({
           {pdfError && (
             <span className="text-[11px] text-red-500 font-medium truncate max-w-xs">{pdfError}</span>
           )}
-          <button
-            type="button"
-            onClick={() => handleNav("batch", `/batch/${template.id}`)}
-            onMouseEnter={() => router.prefetch(`/batch/${template.id}`)}
-            disabled={isNavigating}
-            className={`px-3 py-1.5 text-xs font-semibold border rounded-md transition-all duration-200 cursor-pointer disabled:cursor-wait shadow-xs flex items-center gap-1.5 ${
-              isNavigating && navTarget === "batch"
-                ? "border-terracotta bg-surface text-terracotta ring-1 ring-terracotta/30"
-                : "border-theme bg-surface-subtle hover:border-terracotta/50 text-primary"
-            }`}
-            title="Open spreadsheet batch generator for this template"
+          <Link
+            href={`/batch/${template.id}`}
+            onClick={confirmLeave}
+            className="px-3 py-1.5 text-xs font-medium border border-theme bg-surface-subtle hover:bg-surface text-primary rounded-md transition-colors"
           >
-            {isNavigating && navTarget === "batch" ? (
-              <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-terracotta" />
-                <span>Opening Batch...</span>
-              </>
-            ) : (
-              <span>Run Batch</span>
-            )}
-          </button>
+            Run batch
+          </Link>
           <button
             onClick={handleSave}
             disabled={isSaving}
@@ -503,7 +445,7 @@ export default function TemplateEditorStudio({
           <button
             onClick={handleDownloadPdf}
             disabled={isGeneratingPdf}
-            className="px-4 py-1.5 text-xs font-semibold bg-nav-btn text-white rounded-md transition-colors cursor-pointer disabled:opacity-50 shadow-xs flex items-center gap-2"
+            className="px-4 py-1.5 text-xs font-semibold bg-nav-btn rounded-md transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-2"
           >
             {isGeneratingPdf ? "Rendering PDF..." : "Download PDF"}
           </button>
@@ -515,7 +457,7 @@ export default function TemplateEditorStudio({
         {/* left panel: block hierarchy and section inserter */}
         <aside className="w-64 border-r border-theme bg-surface flex flex-col shrink-0 h-full overflow-hidden">
           <div className="p-3.5 border-b border-theme flex items-center justify-between shrink-0">
-            <span className="text-xs font-bold uppercase tracking-wider text-muted">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted">
               Document Blocks ({template.sections.length})
             </span>
           </div>
@@ -563,7 +505,7 @@ export default function TemplateEditorStudio({
                 <div key={section.id} className="relative flex flex-col">
                   {/* drop line indicator above */}
                   {isDropBefore && (
-                    <div className="h-1 bg-terracotta rounded-full shadow-xs animate-pulse transition-all -my-0.5 z-10" />
+                    <div className="h-1 bg-terracotta rounded-full animate-pulse transition-all -my-0.5 z-10" />
                   )}
 
                   <div
@@ -612,12 +554,12 @@ export default function TemplateEditorStudio({
                       setSelectedSectionId(section.id);
                       setActiveTab("block");
                     }}
-                    className={`p-2.5 border rounded-lg cursor-grab active:cursor-grabbing transition-all flex items-center justify-between text-xs select-none ${
+                    className={`p-2.5 border rounded-md cursor-grab active:cursor-grabbing transition-all flex items-center justify-between text-xs select-none ${
                       isBeingDragged
                         ? "opacity-30 border-dashed border-terracotta/70 bg-surface-subtle scale-[0.98]"
                         : isSelected
-                        ? "border-terracotta bg-surface-subtle font-semibold text-primary shadow-xs ring-1 ring-terracotta/20"
-                        : "border-theme bg-surface hover:border-terracotta/50 text-muted hover:text-primary shadow-xs"
+                        ? "border-terracotta bg-surface-subtle font-semibold text-primary ring-1 ring-terracotta/20"
+                        : "border-theme bg-surface hover:border-terracotta/50 text-muted hover:text-primary"
                     }`}
                   >
                     <div className="flex items-center gap-2 truncate">
@@ -660,7 +602,7 @@ export default function TemplateEditorStudio({
 
                   {/* drop line indicator below */}
                   {isDropAfter && (
-                    <div className="h-1 bg-terracotta rounded-full shadow-xs animate-pulse transition-all -my-0.5 z-10" />
+                    <div className="h-1 bg-terracotta rounded-full animate-pulse transition-all -my-0.5 z-10" />
                   )}
                 </div>
               );
@@ -668,7 +610,7 @@ export default function TemplateEditorStudio({
           </div>
 
           <div className="p-3 border-t border-theme bg-surface-subtle">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-muted mb-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-muted mb-2">
               Add Section (Click or Drag)
             </div>
             <div className="grid grid-cols-2 gap-1.5 text-[11px]">
@@ -712,7 +654,7 @@ export default function TemplateEditorStudio({
         <main className="flex-1 overflow-y-auto p-6 lg:p-10 flex flex-col items-center justify-start bg-page min-h-0">
           <div
             onClick={() => setActiveTab("page")}
-            className="w-full bg-white rounded-xl border border-[#DCDCDA] p-8 sm:p-10 shadow-lg flex flex-col justify-between transition-all duration-300 ease-out relative cursor-default"
+            className="w-full bg-white rounded-lg border border-[#DCDCDA] p-8 sm:p-10 shadow-lg flex flex-col justify-between transition-all duration-300 ease-out relative cursor-default"
             style={{
               maxWidth: canvasWidth,
               minHeight: canvasMinHeight,
@@ -763,7 +705,7 @@ export default function TemplateEditorStudio({
                     {/* drop indicator line above canvas block */}
                     {isDropBefore && (
                       <div className="h-1 bg-terracotta rounded-full my-2 shadow-md animate-pulse transition-all flex items-center justify-center">
-                        <span className="bg-terracotta text-white text-[9px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider shadow-sm select-none">
+                        <span className="bg-terracotta text-white text-[9px] font-semibold px-2.5 py-0.5 rounded-full uppercase tracking-wider select-none">
                           Insert Here
                         </span>
                       </div>
@@ -826,7 +768,7 @@ export default function TemplateEditorStudio({
                     >
                       {/* drag handle badge appearing on hover */}
                       <div
-                        className="absolute -top-3 left-3 opacity-0 group-hover:opacity-100 transition-opacity bg-white border border-[#DCDCDA] text-slate-500 rounded-md px-2 py-0.5 text-[10px] font-mono flex items-center gap-1 shadow-sm select-none z-10"
+                        className="absolute -top-3 left-3 opacity-0 group-hover:opacity-100 transition-opacity bg-white border border-[#DCDCDA] text-slate-500 rounded-md px-2 py-0.5 text-[10px] font-mono flex items-center gap-1 select-none z-10"
                         title="Drag to reorder on canvas"
                       >
                         <GripVertical className="w-3 h-3 text-terracotta" />
@@ -846,7 +788,7 @@ export default function TemplateEditorStudio({
                               <img src={safeImageUrl(cfg.logoUrl)} alt="" className="max-h-12 max-w-40 mb-2" />
                             )}
                             <div
-                              className="text-xl font-bold"
+                              className="text-xl font-semibold"
                               style={{ color: primaryColor }}
                             >
                               {interpolateText(cfg.companyName, sampleData)}
@@ -879,7 +821,7 @@ export default function TemplateEditorStudio({
                         >
                           {(cfg.fields || []).map((f, i) => (
                             <div key={i} className="p-2.5 rounded border border-[#DCDCDA] bg-[#F6F6F4]">
-                              <div className="text-[10px] uppercase font-bold text-slate-500">{f.label}</div>
+                              <div className="text-[10px] uppercase font-semibold text-slate-500">{f.label}</div>
                               <div
                                 className="text-xs font-semibold mt-0.5"
                                 style={{ color: primaryColor }}
@@ -901,7 +843,7 @@ export default function TemplateEditorStudio({
                       return (
                         <div className="border border-[#DCDCDA] rounded overflow-hidden bg-white text-xs">
                           <table className="w-full text-left">
-                            <thead className="bg-[#F6F6F4] text-[10px] uppercase font-bold text-slate-600">
+                            <thead className="bg-[#F6F6F4] text-[10px] uppercase font-semibold text-slate-600">
                               <tr>
                                 {(cfg.columns || []).map((c, i) => (
                                   <th
@@ -943,11 +885,11 @@ export default function TemplateEditorStudio({
                                 style={{ borderColor: primaryColor }}
                               >
                                 <tr>
-                                  <td colSpan={(cfg.columns?.length || 2) - 1} className="p-2.5 text-right font-bold text-slate-600">
+                                  <td colSpan={(cfg.columns?.length || 2) - 1} className="p-2.5 text-right font-semibold text-slate-600">
                                     {cfg.totalLabel || "Total"}:
                                   </td>
                                   <td
-                                    className="p-2.5 text-right font-bold text-sm"
+                                    className="p-2.5 text-right font-semibold text-sm"
                                     style={{ color: accentColor }}
                                   >
                                     {interpolateText(cfg.totalValue, sampleData)}
@@ -982,7 +924,7 @@ export default function TemplateEditorStudio({
                           )}
                           <div>
                             <div
-                              className="text-xs font-bold uppercase tracking-wider"
+                              className="text-xs font-semibold uppercase tracking-wider"
                               style={{ color: primaryColor }}
                             >
                               {cfg.label || (isBarcode ? "Tracking & Serial Barcode" : "Scan Code")}
@@ -1008,7 +950,7 @@ export default function TemplateEditorStudio({
                         <div className="p-3 bg-[#F6F6F4] border border-[#DCDCDA] rounded">
                           {cfg.heading && (
                             <div
-                              className="text-[11px] font-bold uppercase mb-1"
+                              className="text-[11px] font-semibold uppercase mb-1"
                               style={{ color: primaryColor }}
                             >
                               {cfg.heading}
@@ -1037,7 +979,7 @@ export default function TemplateEditorStudio({
                   {/* drop indicator line below canvas block */}
                   {isDropAfter && (
                     <div className="h-1 bg-terracotta rounded-full my-2 shadow-md animate-pulse transition-all flex items-center justify-center">
-                      <span className="bg-terracotta text-white text-[9px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider shadow-sm select-none">
+                      <span className="bg-terracotta text-white text-[9px] font-semibold px-2.5 py-0.5 rounded-full uppercase tracking-wider select-none">
                         Insert Here
                       </span>
                     </div>
@@ -1102,10 +1044,10 @@ export default function TemplateEditorStudio({
               selectedSection ? (
                 <div className="space-y-4">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
                       Selected Block
                     </span>
-                    <h3 className="text-sm font-bold text-primary capitalize mt-0.5">
+                    <h3 className="text-sm font-semibold text-primary capitalize mt-0.5">
                       {selectedSection.type.replace(/_/g, " ")}
                     </h3>
                   </div>
@@ -1121,7 +1063,7 @@ export default function TemplateEditorStudio({
                             type="text"
                             value={cfg.companyName}
                             onChange={(e) => updateSectionConfig(selectedSection.id, { ...cfg, companyName: e.target.value })}
-                            className="w-full h-8 px-2 bg-surface-subtle border border-theme rounded-md text-primary text-xs focus:outline-none focus:border-terracotta"
+                            className="w-full h-8 px-2 bg-surface-subtle border border-theme rounded-md text-primary text-xs focus:outline-none focus:border-muted"
                           />
                         </div>
                         <div>
@@ -1130,7 +1072,7 @@ export default function TemplateEditorStudio({
                             type="text"
                             value={cfg.documentTitle}
                             onChange={(e) => updateSectionConfig(selectedSection.id, { ...cfg, documentTitle: e.target.value })}
-                            className="w-full h-8 px-2 bg-surface-subtle border border-theme rounded-md text-primary text-xs focus:outline-none focus:border-terracotta"
+                            className="w-full h-8 px-2 bg-surface-subtle border border-theme rounded-md text-primary text-xs focus:outline-none focus:border-muted"
                           />
                         </div>
                         <div>
@@ -1139,7 +1081,7 @@ export default function TemplateEditorStudio({
                             type="text"
                             value={cfg.tagline || ""}
                             onChange={(e) => updateSectionConfig(selectedSection.id, { ...cfg, tagline: e.target.value })}
-                            className="w-full h-8 px-2 bg-surface-subtle border border-theme rounded-md text-primary text-xs focus:outline-none focus:border-terracotta"
+                            className="w-full h-8 px-2 bg-surface-subtle border border-theme rounded-md text-primary text-xs focus:outline-none focus:border-muted"
                           />
                         </div>
                         <div>
@@ -1149,7 +1091,7 @@ export default function TemplateEditorStudio({
                             value={cfg.logoUrl || ""}
                             placeholder="https://..."
                             onChange={(e) => updateSectionConfig(selectedSection.id, { ...cfg, logoUrl: e.target.value })}
-                            className="w-full h-8 px-2 bg-surface-subtle border border-theme rounded-md text-primary text-xs focus:outline-none focus:border-terracotta"
+                            className="w-full h-8 px-2 bg-surface-subtle border border-theme rounded-md text-primary text-xs focus:outline-none focus:border-muted"
                           />
                           {cfg.logoUrl && !safeImageUrl(cfg.logoUrl) && (
                             <p className="text-[10px] text-red-500 mt-1">Use an https:// link.</p>
@@ -1173,7 +1115,7 @@ export default function TemplateEditorStudio({
                                 type="button"
                                 onClick={() => updateSectionConfig(selectedSection.id, { ...cfg, columns: num })}
                                 className={`flex-1 py-1 border rounded text-xs cursor-pointer ${
-                                  cfg.columns === num ? "border-terracotta bg-surface-subtle font-bold" : "border-theme"
+                                  cfg.columns === num ? "border-terracotta bg-surface-subtle font-semibold" : "border-theme"
                                 }`}
                               >
                                 {num}
@@ -1188,7 +1130,7 @@ export default function TemplateEditorStudio({
                             {(cfg.fields || []).map((f, idx) => (
                               <div key={idx} className="p-2 border border-theme rounded-md bg-surface-subtle space-y-1.5">
                                 <div className="flex justify-between items-center">
-                                  <span className="text-[10px] text-muted font-bold">Field #{idx + 1}</span>
+                                  <span className="text-[10px] text-muted font-semibold">Field #{idx + 1}</span>
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -1209,7 +1151,7 @@ export default function TemplateEditorStudio({
                                     nextFields[idx] = { ...nextFields[idx], label: e.target.value };
                                     updateSectionConfig(selectedSection.id, { ...cfg, fields: nextFields });
                                   }}
-                                  className="w-full h-7 px-2 bg-surface border border-theme rounded text-[11px] focus:outline-none focus:border-terracotta"
+                                  className="w-full h-7 px-2 bg-surface border border-theme rounded text-[11px] focus:outline-none focus:border-muted"
                                 />
                                 <input
                                   type="text"
@@ -1220,7 +1162,7 @@ export default function TemplateEditorStudio({
                                     nextFields[idx] = { ...nextFields[idx], value: e.target.value };
                                     updateSectionConfig(selectedSection.id, { ...cfg, fields: nextFields });
                                   }}
-                                  className="w-full h-7 px-2 font-mono bg-surface border border-theme rounded text-[11px] focus:outline-none focus:border-terracotta text-terracotta"
+                                  className="w-full h-7 px-2 font-mono bg-surface border border-theme rounded text-[11px] focus:outline-none focus:border-muted text-terracotta"
                                 />
                               </div>
                             ))}
@@ -1252,7 +1194,7 @@ export default function TemplateEditorStudio({
                             type="text"
                             value={cfg.dataKey}
                             onChange={(e) => updateSectionConfig(selectedSection.id, { ...cfg, dataKey: e.target.value })}
-                            className="w-full h-8 px-2 font-mono bg-surface-subtle border border-theme rounded-md text-primary text-xs focus:outline-none focus:border-terracotta"
+                            className="w-full h-8 px-2 font-mono bg-surface-subtle border border-theme rounded-md text-primary text-xs focus:outline-none focus:border-muted"
                           />
                         </div>
 
@@ -1263,7 +1205,7 @@ export default function TemplateEditorStudio({
                             value={cfg.totalValue || ""}
                             onChange={(e) => updateSectionConfig(selectedSection.id, { ...cfg, totalValue: e.target.value })}
                             placeholder="{{grand_total}}"
-                            className="w-full h-8 px-2 font-mono bg-surface-subtle border border-theme rounded-md text-terracotta text-xs focus:outline-none focus:border-terracotta"
+                            className="w-full h-8 px-2 font-mono bg-surface-subtle border border-theme rounded-md text-terracotta text-xs focus:outline-none focus:border-muted"
                           />
                         </div>
                       </div>
@@ -1289,9 +1231,9 @@ export default function TemplateEditorStudio({
                                   caption: cfg.caption === "Code 128 standard machine-scannable barcode." ? "Scan to open the linked page." : cfg.caption,
                                 })
                               }
-                              className={`py-1.5 px-2 text-[11px] font-semibold border rounded-lg transition-colors cursor-pointer text-center ${
+                              className={`py-1.5 px-2 text-[11px] font-semibold border rounded-md transition-colors cursor-pointer text-center ${
                                 !isBarcode
-                                  ? "border-terracotta bg-surface-subtle text-primary shadow-xs"
+                                  ? "border-terracotta bg-surface-subtle text-primary"
                                   : "border-theme bg-surface text-muted hover:border-terracotta/50"
                               }`}
                             >
@@ -1307,9 +1249,9 @@ export default function TemplateEditorStudio({
                                   caption: cfg.caption === "Scan to open the linked page." ? "Code 128 standard machine-scannable barcode." : cfg.caption,
                                 })
                               }
-                              className={`py-1.5 px-2 text-[11px] font-semibold border rounded-lg transition-colors cursor-pointer text-center ${
+                              className={`py-1.5 px-2 text-[11px] font-semibold border rounded-md transition-colors cursor-pointer text-center ${
                                 isBarcode
-                                  ? "border-terracotta bg-surface-subtle text-primary shadow-xs"
+                                  ? "border-terracotta bg-surface-subtle text-primary"
                                   : "border-theme bg-surface text-muted hover:border-terracotta/50"
                               }`}
                             >
@@ -1326,7 +1268,7 @@ export default function TemplateEditorStudio({
                             value={cfg.value}
                             onChange={(e) => updateSectionConfig(selectedSection.id, { ...cfg, value: e.target.value })}
                             placeholder={isBarcode ? "DOC-{{invoice_no}}" : "https://example.com/{{invoice_no}}"}
-                            className="w-full h-8 px-2 font-mono text-terracotta bg-surface-subtle border border-theme rounded-md text-xs focus:outline-none focus:border-terracotta"
+                            className="w-full h-8 px-2 font-mono text-terracotta bg-surface-subtle border border-theme rounded-md text-xs focus:outline-none focus:border-muted"
                           />
                         </div>
                         <div>
@@ -1335,7 +1277,7 @@ export default function TemplateEditorStudio({
                             type="text"
                             value={cfg.label || ""}
                             onChange={(e) => updateSectionConfig(selectedSection.id, { ...cfg, label: e.target.value })}
-                            className="w-full h-8 px-2 bg-surface-subtle border border-theme rounded-md text-primary text-xs focus:outline-none focus:border-terracotta"
+                            className="w-full h-8 px-2 bg-surface-subtle border border-theme rounded-md text-primary text-xs focus:outline-none focus:border-muted"
                           />
                         </div>
                         <div>
@@ -1344,7 +1286,7 @@ export default function TemplateEditorStudio({
                             type="text"
                             value={cfg.caption || ""}
                             onChange={(e) => updateSectionConfig(selectedSection.id, { ...cfg, caption: e.target.value })}
-                            className="w-full h-8 px-2 bg-surface-subtle border border-theme rounded-md text-primary text-xs focus:outline-none focus:border-terracotta"
+                            className="w-full h-8 px-2 bg-surface-subtle border border-theme rounded-md text-primary text-xs focus:outline-none focus:border-muted"
                           />
                         </div>
                       </div>
@@ -1362,7 +1304,7 @@ export default function TemplateEditorStudio({
                             type="text"
                             value={cfg.heading || ""}
                             onChange={(e) => updateSectionConfig(selectedSection.id, { ...cfg, heading: e.target.value })}
-                            className="w-full h-8 px-2 bg-surface-subtle border border-theme rounded-md text-primary text-xs focus:outline-none focus:border-terracotta"
+                            className="w-full h-8 px-2 bg-surface-subtle border border-theme rounded-md text-primary text-xs focus:outline-none focus:border-muted"
                           />
                         </div>
                         <div>
@@ -1371,7 +1313,7 @@ export default function TemplateEditorStudio({
                             rows={4}
                             value={cfg.content}
                             onChange={(e) => updateSectionConfig(selectedSection.id, { ...cfg, content: e.target.value })}
-                            className="w-full p-2 font-mono text-xs bg-surface-subtle border border-theme rounded-md text-primary focus:outline-none focus:border-terracotta"
+                            className="w-full p-2 font-mono text-xs bg-surface-subtle border border-theme rounded-md text-primary focus:outline-none focus:border-muted"
                           />
                         </div>
                       </div>
@@ -1389,7 +1331,7 @@ export default function TemplateEditorStudio({
                             rows={2}
                             value={cfg.notes || ""}
                             onChange={(e) => updateSectionConfig(selectedSection.id, { ...cfg, notes: e.target.value })}
-                            className="w-full p-2 text-xs bg-surface-subtle border border-theme rounded-md text-primary focus:outline-none focus:border-terracotta"
+                            className="w-full p-2 text-xs bg-surface-subtle border border-theme rounded-md text-primary focus:outline-none focus:border-muted"
                           />
                         </div>
                         <div>
@@ -1398,7 +1340,7 @@ export default function TemplateEditorStudio({
                             rows={2}
                             value={cfg.terms || ""}
                             onChange={(e) => updateSectionConfig(selectedSection.id, { ...cfg, terms: e.target.value })}
-                            className="w-full p-2 text-xs bg-surface-subtle border border-theme rounded-md text-primary focus:outline-none focus:border-terracotta"
+                            className="w-full p-2 text-xs bg-surface-subtle border border-theme rounded-md text-primary focus:outline-none focus:border-muted"
                           />
                         </div>
                         <label className="flex items-center gap-2 text-[11px] text-primary cursor-pointer">
@@ -1422,7 +1364,7 @@ export default function TemplateEditorStudio({
                     <button
                       type="button"
                       onClick={() => setSelectedSectionId(template.sections[0].id)}
-                      className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-theme bg-surface-subtle hover:border-terracotta text-primary transition-colors cursor-pointer"
+                      className="px-3 py-1.5 text-xs font-semibold rounded-md border border-theme bg-surface-subtle hover:border-terracotta text-primary transition-colors cursor-pointer"
                     >
                       Select First Block
                     </button>
@@ -1435,10 +1377,10 @@ export default function TemplateEditorStudio({
             {activeTab === "page" && (
               <div className="space-y-5">
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
                     Document Settings
                   </span>
-                  <h3 className="text-sm font-bold text-primary mt-0.5">
+                  <h3 className="text-sm font-semibold text-primary mt-0.5">
                     Page & Canvas Setup
                   </h3>
                 </div>
@@ -1453,13 +1395,13 @@ export default function TemplateEditorStudio({
                         setTemplate((prev) => ({ ...prev, pageSize: "A4" }));
                         setHasUnsavedChanges(true);
                       }}
-                      className={`px-3 py-2 text-xs font-semibold rounded-lg border transition-all text-left flex flex-col cursor-pointer ${
+                      className={`px-3 py-2 text-xs font-semibold rounded-md border transition-all text-left flex flex-col cursor-pointer ${
                         template.pageSize === "A4"
                           ? "border-terracotta bg-surface-subtle text-primary ring-1 ring-terracotta/30"
                           : "border-theme bg-surface text-muted hover:text-primary hover:border-theme/80"
                       }`}
                     >
-                      <span className="font-bold">A4 Print</span>
+                      <span className="font-semibold">A4 Print</span>
                       <span className="text-[10px] text-muted">210 × 297 mm</span>
                     </button>
                     <button
@@ -1468,13 +1410,13 @@ export default function TemplateEditorStudio({
                         setTemplate((prev) => ({ ...prev, pageSize: "Letter" }));
                         setHasUnsavedChanges(true);
                       }}
-                      className={`px-3 py-2 text-xs font-semibold rounded-lg border transition-all text-left flex flex-col cursor-pointer ${
+                      className={`px-3 py-2 text-xs font-semibold rounded-md border transition-all text-left flex flex-col cursor-pointer ${
                         template.pageSize === "Letter"
                           ? "border-terracotta bg-surface-subtle text-primary ring-1 ring-terracotta/30"
                           : "border-theme bg-surface text-muted hover:text-primary hover:border-theme/80"
                       }`}
                     >
-                      <span className="font-bold">US Letter</span>
+                      <span className="font-semibold">US Letter</span>
                       <span className="text-[10px] text-muted">8.5 × 11 in</span>
                     </button>
                   </div>
@@ -1490,7 +1432,7 @@ export default function TemplateEditorStudio({
                         setTemplate((prev) => ({ ...prev, orientation: "portrait" }));
                         setHasUnsavedChanges(true);
                       }}
-                      className={`px-3 py-2 text-xs font-semibold rounded-lg border transition-all text-center cursor-pointer ${
+                      className={`px-3 py-2 text-xs font-semibold rounded-md border transition-all text-center cursor-pointer ${
                         (template.orientation || "portrait") === "portrait"
                           ? "border-terracotta bg-surface-subtle text-primary ring-1 ring-terracotta/30"
                           : "border-theme bg-surface text-muted hover:text-primary hover:border-theme/80"
@@ -1504,7 +1446,7 @@ export default function TemplateEditorStudio({
                         setTemplate((prev) => ({ ...prev, orientation: "landscape" }));
                         setHasUnsavedChanges(true);
                       }}
-                      className={`px-3 py-2 text-xs font-semibold rounded-lg border transition-all text-center cursor-pointer ${
+                      className={`px-3 py-2 text-xs font-semibold rounded-md border transition-all text-center cursor-pointer ${
                         template.orientation === "landscape"
                           ? "border-terracotta bg-surface-subtle text-primary ring-1 ring-terracotta/30"
                           : "border-theme bg-surface text-muted hover:text-primary hover:border-theme/80"
@@ -1531,7 +1473,7 @@ export default function TemplateEditorStudio({
                           setTemplate((prev) => ({ ...prev, fontFamily: f.key as TemplateModel["fontFamily"] }));
                           setHasUnsavedChanges(true);
                         }}
-                        className={`px-2 py-2 text-xs font-semibold rounded-lg border transition-all text-center cursor-pointer ${
+                        className={`px-2 py-2 text-xs font-semibold rounded-md border transition-all text-center cursor-pointer ${
                           (template.fontFamily || "sans") === f.key
                             ? "border-terracotta bg-surface-subtle text-primary ring-1 ring-terracotta/30"
                             : "border-theme bg-surface text-muted hover:text-primary hover:border-theme/80"
@@ -1569,7 +1511,7 @@ export default function TemplateEditorStudio({
                             }));
                             setHasUnsavedChanges(true);
                           }}
-                          className={`w-full px-3 py-2 rounded-lg border transition-all flex items-center justify-between text-left cursor-pointer ${
+                          className={`w-full px-3 py-2 rounded-md border transition-all flex items-center justify-between text-left cursor-pointer ${
                             isSelected
                               ? "border-terracotta bg-surface-subtle ring-1 ring-terracotta/30"
                               : "border-theme bg-surface hover:border-theme/80"
@@ -1605,7 +1547,7 @@ export default function TemplateEditorStudio({
                     }}
                     rows={3}
                     placeholder="Describe the purpose of this template (e.g. Commercial invoice with tax breakdown)..."
-                    className="w-full px-3 py-2 bg-surface-subtle border border-theme rounded-lg text-primary text-xs focus:outline-none focus:border-terracotta resize-none placeholder:text-muted/60"
+                    className="w-full px-3 py-2 bg-surface-subtle border border-theme rounded-md text-primary text-xs focus:outline-none focus:border-muted resize-none placeholder:text-muted/60"
                   />
                 </div>
 
@@ -1615,13 +1557,13 @@ export default function TemplateEditorStudio({
                     Template API ID
                   </label>
                   <div className="flex items-center gap-1.5">
-                    <code className="flex-1 px-2.5 py-1.5 bg-surface-subtle border border-theme rounded-lg text-[11px] font-mono text-muted truncate select-all">
+                    <code className="flex-1 px-2.5 py-1.5 bg-surface-subtle border border-theme rounded-md text-[11px] font-mono text-muted truncate select-all">
                       {template.id}
                     </code>
                     <button
                       type="button"
                       onClick={handleCopyTemplateId}
-                      className="px-2.5 py-1.5 bg-surface-subtle hover:bg-surface border border-theme rounded-lg text-xs font-medium text-primary transition-colors cursor-pointer shrink-0"
+                      className="px-2.5 py-1.5 bg-surface-subtle hover:bg-surface border border-theme rounded-md text-xs font-medium text-primary transition-colors cursor-pointer shrink-0"
                     >
                       {copiedId ? "Copied" : "Copy"}
                     </button>
@@ -1661,8 +1603,8 @@ export default function TemplateEditorStudio({
                   value={sampleDataRaw}
                   onChange={(e) => handleJsonChange(e.target.value)}
                   spellCheck={false}
-                  className={`flex-1 w-full p-3 font-mono text-xs leading-relaxed bg-surface-subtle border rounded-lg text-primary focus:outline-none resize-none transition-colors ${
-                    jsonError ? "border-red-500" : "border-theme focus:border-terracotta"
+                  className={`flex-1 w-full p-3 font-mono text-xs leading-relaxed bg-surface-subtle border rounded-md text-primary focus:outline-none resize-none transition-colors ${
+                    jsonError ? "border-red-500" : "border-theme focus:border-muted"
                   }`}
                 />
 

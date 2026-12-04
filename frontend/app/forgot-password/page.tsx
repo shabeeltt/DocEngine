@@ -62,16 +62,16 @@ export default function ForgotPasswordPage() {
       <header className="h-16 px-6 lg:px-12 flex items-center justify-between border-b border-theme bg-surface">
         <Link href="/" className="flex items-center gap-2.5 text-primary">
           <Logo size={26} />
-          <span className="font-bold text-base tracking-tight">DocEngine</span>
+          <span className="font-semibold text-base tracking-tight">DocEngine</span>
         </Link>
         <ThemeToggle />
       </header>
 
       {/* center card */}
       <main className="flex-1 flex items-center justify-center p-6">
-        <div className="w-full max-w-sm border border-theme bg-surface rounded-2xl p-7 shadow-sm">
+        <div className="w-full max-w-sm border border-theme bg-surface rounded-lg p-7">
           <div className="mb-6">
-            <h1 className="text-xl font-bold tracking-tight text-primary">Reset password</h1>
+            <h1 className="text-xl font-semibold tracking-tight text-primary">Reset password</h1>
             <p className="text-xs text-muted mt-1 leading-normal">
               Enter the email associated with your account to receive a secure recovery link.
             </p>
@@ -79,12 +79,12 @@ export default function ForgotPasswordPage() {
 
           {submitted ? (
             <div className="space-y-4">
-              <div className="p-3.5 rounded-lg border border-theme bg-surface-subtle text-xs text-muted leading-relaxed">
+              <div className="p-3.5 rounded-md border border-theme bg-surface-subtle text-xs text-muted leading-relaxed">
                 If an account exists for <span className="font-medium text-primary">{email}</span>, a password reset link has been dispatched.
               </div>
               <Link
                 href="/signin"
-                className="block text-center w-full h-10 leading-10 bg-nav-btn font-semibold text-xs rounded-lg transition-colors cursor-pointer"
+                className="block text-center w-full h-10 leading-10 bg-nav-btn font-semibold text-xs rounded-md transition-colors cursor-pointer"
               >
                 Return to Sign in
               </Link>
@@ -107,10 +107,10 @@ export default function ForgotPasswordPage() {
                   }}
                   onBlur={handleBlur}
                   placeholder="name@company.com"
-                  className={`w-full h-10 px-3 text-xs bg-surface border rounded-lg text-primary placeholder:text-muted focus:outline-none transition-colors ${
+                  className={`w-full h-10 px-3 text-xs bg-surface border rounded-md text-primary placeholder:text-muted focus:outline-none transition-colors ${
                     touched && error
                       ? "border-red-500 focus:border-red-500"
-                      : "border-theme focus:border-terracotta"
+                      : "border-theme focus:border-muted"
                   }`}
                 />
                 {touched && error && (
@@ -123,7 +123,7 @@ export default function ForgotPasswordPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full h-10 bg-nav-btn font-semibold text-xs rounded-lg transition-colors cursor-pointer disabled:opacity-50 mt-1 shadow-sm"
+                className="w-full h-10 bg-nav-btn font-semibold text-xs rounded-md transition-colors cursor-pointer disabled:opacity-50 mt-1"
               >
                 {loading ? "Sending link..." : "Send reset link"}
               </button>

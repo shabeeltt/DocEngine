@@ -76,7 +76,7 @@ export default function DocsPage() {
         <div className="flex items-center gap-8">
           <Link href="/" className="flex items-center gap-2.5 text-primary">
             <Logo size={28} />
-            <span className="font-bold text-base tracking-tight">DocEngine</span>
+            <span className="font-semibold text-base tracking-tight">DocEngine</span>
           </Link>
           <div className="hidden sm:flex items-center gap-2 text-xs text-muted border-l border-theme pl-4">
             <span className="font-semibold text-primary">Documentation</span>
@@ -94,7 +94,7 @@ export default function DocsPage() {
               </span>
               <Link
                 href="/console"
-                className="px-4 py-2 bg-nav-btn font-semibold rounded-lg transition-colors shadow-sm"
+                className="px-4 py-2 bg-nav-btn font-semibold rounded-md transition-colors"
               >
                 Open Console
               </Link>
@@ -109,7 +109,7 @@ export default function DocsPage() {
               </Link>
               <Link
                 href="/signup"
-                className="px-4 py-2 bg-nav-btn font-semibold rounded-lg transition-colors shadow-sm"
+                className="px-4 py-2 bg-nav-btn font-semibold rounded-md transition-colors"
               >
                 Get API Key
               </Link>
@@ -128,7 +128,7 @@ export default function DocsPage() {
                 key={s.id}
                 type="button"
                 onClick={() => scrollTo(s.id)}
-                className={`w-full text-left px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                className={`w-full text-left px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
                   activeSection === s.id
                     ? "bg-surface-subtle font-semibold text-primary border border-theme"
                     : "text-muted hover:text-primary border border-transparent"
@@ -143,7 +143,7 @@ export default function DocsPage() {
         {/* main doc body */}
         <main className="lg:col-span-9 space-y-12 max-w-3xl">
           <section id="overview" className="scroll-mt-24 space-y-3">
-            <h1 className="text-2xl font-bold tracking-tight text-primary">Documentation</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-primary">Documentation</h1>
             <p className="text-sm text-muted leading-relaxed">
               DocEngine turns a template plus a set of values into a PDF. You build the template in the
               editor from sections (header, info grid, item table, QR or barcode, notes, footer) and mark the
@@ -166,7 +166,7 @@ export default function DocsPage() {
           </section>
 
           <section id="variables" className="scroll-mt-24 space-y-3">
-            <h2 className="text-lg font-bold tracking-tight text-primary">Variables</h2>
+            <h2 className="text-lg font-semibold tracking-tight text-primary">Variables</h2>
             <p className="text-sm text-muted leading-relaxed">
               Write a variable as a name in double braces. Names can use letters, numbers, underscores and
               dashes, so both named and numbered styles work:
@@ -195,8 +195,8 @@ Package {{1}} shipped to {{2}}`}
           </section>
 
           <section id="sections" className="scroll-mt-24 space-y-3">
-            <h2 className="text-lg font-bold tracking-tight text-primary">Template sections</h2>
-            <div className="border border-theme bg-surface rounded-xl overflow-hidden text-xs">
+            <h2 className="text-lg font-semibold tracking-tight text-primary">Template sections</h2>
+            <div className="border-y border-theme text-xs">
               <table className="w-full text-left">
                 <tbody className="divide-y divide-theme">
                   {[
@@ -208,8 +208,8 @@ Package {{1}} shipped to {{2}}`}
                     ["Footer", "Closing notes, small print, and optional page numbers on every page."],
                   ].map(([name, text]) => (
                     <tr key={name}>
-                      <td className="px-4 py-2 font-semibold text-primary w-40 align-top">{name}</td>
-                      <td className="px-4 py-2 text-muted">{text}</td>
+                      <td className="py-2.5 pr-4 font-medium text-primary w-36 sm:w-44 align-top">{name}</td>
+                      <td className="py-2.5 text-muted">{text}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -222,7 +222,7 @@ Package {{1}} shipped to {{2}}`}
           </section>
 
           <section id="spreadsheet-batching" className="scroll-mt-24 space-y-3">
-            <h2 className="text-lg font-bold tracking-tight text-primary">Spreadsheet batch</h2>
+            <h2 className="text-lg font-semibold tracking-tight text-primary">Spreadsheet batch</h2>
             <p className="text-sm text-muted leading-relaxed">
               Open a template, choose Run batch and upload .xlsx, .csv or .json. Each row becomes one PDF.
               Column names are matched to variables automatically and you can change any match by hand.
@@ -230,7 +230,7 @@ Package {{1}} shipped to {{2}}`}
             <p className="text-sm text-muted leading-relaxed">
               Item tables use one column per cell, named <span className="font-mono text-primary">table.row.field</span>:
             </p>
-            <div className="border border-theme bg-surface rounded-xl overflow-x-auto text-xs">
+            <div className="border border-theme bg-surface rounded-lg overflow-x-auto text-xs">
               <table className="w-full text-left">
                 <thead className="bg-surface-subtle border-b border-theme text-muted font-mono">
                   <tr>
@@ -259,9 +259,9 @@ Package {{1}} shipped to {{2}}`}
           </section>
 
           <section id="rest-api" className="scroll-mt-24 space-y-3">
-            <h2 className="text-lg font-bold tracking-tight text-primary">REST API</h2>
+            <h2 className="text-lg font-semibold tracking-tight text-primary">REST API</h2>
             <div className="flex items-center gap-2 font-mono text-xs">
-              <span className="px-2 py-0.5 bg-terracotta text-white font-bold rounded-md">POST</span>
+              <span className="text-terracotta font-semibold">POST</span>
               <span className="text-primary font-semibold">/api/generate-pdf</span>
             </div>
             <p className="text-sm text-muted leading-relaxed">
@@ -269,7 +269,7 @@ Package {{1}} shipped to {{2}}`}
               API Keys. The key is shown once, so store it somewhere safe.
             </p>
 
-            <div className="border border-theme bg-surface rounded-xl p-4 font-mono text-xs space-y-1 text-muted">
+            <div className="border border-theme bg-surface rounded-lg p-4 font-mono text-xs space-y-1 text-muted">
               <div><span className="text-primary font-semibold">Authorization:</span> Bearer doc_live_...</div>
               <div><span className="text-primary font-semibold">Content-Type:</span> application/json</div>
             </div>
@@ -295,8 +295,8 @@ Package {{1}} shipped to {{2}}`}
               template.
             </p>
 
-            <div className="text-xs font-bold text-primary pt-2">Responses</div>
-            <div className="border border-theme bg-surface rounded-xl overflow-hidden text-xs">
+            <div className="text-xs font-semibold text-primary pt-2">Responses</div>
+            <div className="border-y border-theme text-xs">
               <table className="w-full text-left">
                 <tbody className="divide-y divide-theme">
                   {[
@@ -309,8 +309,8 @@ Package {{1}} shipped to {{2}}`}
                     ["502 / 503", "The rendering worker failed or is not reachable. Safe to retry."],
                   ].map(([code, text]) => (
                     <tr key={code}>
-                      <td className="px-4 py-2 font-mono text-primary w-24">{code}</td>
-                      <td className="px-4 py-2 text-muted">{text}</td>
+                      <td className="py-2.5 pr-4 font-mono text-primary w-24 align-top">{code}</td>
+                      <td className="py-2.5 text-muted">{text}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -323,7 +323,7 @@ Package {{1}} shipped to {{2}}`}
           </section>
 
           <section id="code-examples" className="scroll-mt-24 space-y-3">
-            <h2 className="text-lg font-bold tracking-tight text-primary">Examples</h2>
+            <h2 className="text-lg font-semibold tracking-tight text-primary">Examples</h2>
             <p className="text-xs text-muted leading-relaxed">
               <span className="font-mono">DOCENGINE_URL</span> is the address this app runs at, for example{" "}
               <span className="font-mono">http://localhost:3000</span> during development.

@@ -42,7 +42,7 @@ export default function Formats() {
         {EXAMPLES.map((e) => (
           <div
             key={e.title}
-            className="border border-theme bg-surface-subtle p-5 rounded-2xl flex flex-col justify-between hover:border-terracotta/50 transition-colors"
+            className="border border-theme bg-surface-subtle p-5 rounded-lg flex flex-col justify-between hover:border-terracotta/50 transition-colors"
           >
             <div>
               <span className="text-[11px] font-mono text-terracotta font-semibold uppercase">{e.group}</span>

@@ -87,8 +87,8 @@ export default function GenerationLogList({ logs }: GenerationLogListProps) {
 
   if (logs.length === 0) {
     return (
-      <div className="border border-dashed border-theme rounded-xl p-8 text-center bg-surface flex flex-col items-center justify-center">
-        <h3 className="text-sm font-bold text-primary tracking-tight">
+      <div className="border border-dashed border-theme rounded-lg p-8 text-center bg-surface flex flex-col items-center justify-center">
+        <h3 className="text-sm font-semibold text-primary tracking-tight">
           No generation logs yet
         </h3>
         <p className="text-xs text-muted mt-1 max-w-sm leading-normal">
@@ -101,7 +101,7 @@ export default function GenerationLogList({ logs }: GenerationLogListProps) {
   return (
     <div className="space-y-3">
       {/* metrics strip */}
-      <div className="grid grid-cols-3 divide-x divide-theme border border-theme bg-surface rounded-xl">
+      <div className="grid grid-cols-3 divide-x divide-theme border border-theme bg-surface rounded-lg">
         {[
           { label: "Generations", value: metrics.total },
           { label: "Success rate", value: metrics.successRate },
@@ -109,7 +109,7 @@ export default function GenerationLogList({ logs }: GenerationLogListProps) {
         ].map((m) => (
           <div key={m.label} className="px-4 py-2.5">
             <div className="text-[11px] text-muted">{m.label}</div>
-            <div className="text-base font-bold text-primary tabular-nums">{m.value}</div>
+            <div className="text-base font-semibold text-primary tabular-nums">{m.value}</div>
           </div>
         ))}
       </div>
@@ -118,7 +118,7 @@ export default function GenerationLogList({ logs }: GenerationLogListProps) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {/* status filter */}
-          <div className="flex items-center gap-1 border border-theme rounded-lg p-0.5 bg-surface-subtle text-xs">
+          <div className="flex items-center gap-1 border border-theme rounded-md p-0.5 bg-surface-subtle text-xs">
             {(["all", "success", "failed"] as const).map((s) => (
               <button
                 key={s}
@@ -129,7 +129,7 @@ export default function GenerationLogList({ logs }: GenerationLogListProps) {
                 }}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer capitalize ${
                   statusFilter === s
-                    ? "bg-surface text-primary shadow-xs"
+                    ? "bg-surface text-primary"
                     : "text-muted hover:text-primary"
                 }`}
               >
@@ -139,7 +139,7 @@ export default function GenerationLogList({ logs }: GenerationLogListProps) {
           </div>
 
           {/* source filter */}
-          <div className="flex items-center gap-1 border border-theme rounded-lg p-0.5 bg-surface-subtle text-xs">
+          <div className="flex items-center gap-1 border border-theme rounded-md p-0.5 bg-surface-subtle text-xs">
             {(["all", "api", "excel_batch", "preview"] as const).map((src) => (
               <button
                 key={src}
@@ -150,7 +150,7 @@ export default function GenerationLogList({ logs }: GenerationLogListProps) {
                 }}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
                   sourceFilter === src
-                    ? "bg-surface text-primary shadow-xs"
+                    ? "bg-surface text-primary"
                     : "text-muted hover:text-primary"
                 }`}
               >
@@ -164,7 +164,7 @@ export default function GenerationLogList({ logs }: GenerationLogListProps) {
           type="button"
           onClick={handleRefresh}
           disabled={isRefreshing}
-          className="h-8 px-2.5 rounded-lg border border-theme bg-surface hover:bg-surface-subtle text-xs font-semibold text-primary transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
+          className="h-8 px-2.5 rounded-md border border-theme bg-surface hover:bg-surface-subtle text-xs font-semibold text-primary transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
           <RefreshCw className={`w-3.5 h-3.5 text-muted ${isRefreshing ? "animate-spin" : ""}`} />
           <span>Refresh</span>
@@ -172,7 +172,7 @@ export default function GenerationLogList({ logs }: GenerationLogListProps) {
       </div>
 
       {/* logs table */}
-      <div className="border border-theme bg-surface rounded-xl overflow-hidden shadow-xs">
+      <div className="border border-theme bg-surface rounded-lg overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-surface-subtle border-b border-theme text-[11px] font-semibold text-muted">
@@ -279,7 +279,7 @@ export default function GenerationLogList({ logs }: GenerationLogListProps) {
               type="button"
               onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
               disabled={currentPage <= 1}
-              className="p-1 rounded border border-theme bg-surface text-primary hover:bg-surface-subtle disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-xs"
+              className="p-1 rounded border border-theme bg-surface text-primary hover:bg-surface-subtle disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
               title="Previous page"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -289,7 +289,7 @@ export default function GenerationLogList({ logs }: GenerationLogListProps) {
               type="button"
               onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
               disabled={currentPage >= totalPages}
-              className="p-1 rounded border border-theme bg-surface text-primary hover:bg-surface-subtle disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-xs"
+              className="p-1 rounded border border-theme bg-surface text-primary hover:bg-surface-subtle disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
               title="Next page"
             >
               <ChevronRight className="w-4 h-4" />

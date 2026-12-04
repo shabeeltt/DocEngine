@@ -63,7 +63,7 @@ export default function Navbar() {
             </span>
             <Link
               href="/console"
-              className="px-4 py-2 bg-nav-btn font-semibold rounded-lg transition-colors shadow-sm"
+              className="px-4 py-2 bg-nav-btn font-semibold rounded-md transition-colors"
             >
               Open Console
             </Link>
@@ -78,7 +78,7 @@ export default function Navbar() {
             </Link>
             <Link
               href="/signup"
-              className="px-4 py-2 bg-nav-btn font-semibold rounded-lg transition-colors shadow-sm"
+              className="px-4 py-2 bg-nav-btn font-semibold rounded-md transition-colors"
             >
               Sign up
             </Link>

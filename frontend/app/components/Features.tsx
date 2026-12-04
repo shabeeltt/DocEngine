@@ -33,7 +33,7 @@ export default function Features() {
         {FEATURES.map((f) => (
           <div
             key={f.title}
-            className="border border-theme bg-surface p-6 rounded-2xl flex flex-col justify-between hover:border-terracotta/50 transition-colors"
+            className="border border-theme bg-surface p-6 rounded-lg flex flex-col justify-between hover:border-terracotta/50 transition-colors"
           >
             <div>
               <h3 className="text-base font-bold text-primary">{f.title}</h3>

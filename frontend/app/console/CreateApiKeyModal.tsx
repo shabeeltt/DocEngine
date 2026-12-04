@@ -87,9 +87,9 @@ export default function CreateApiKeyModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <div className="w-full max-w-lg border border-theme bg-surface rounded-xl p-6 shadow-2xl ring-1 ring-black/5 dark:ring-white/10">
+      <div className="w-full max-w-lg border border-theme bg-surface rounded-lg p-6 shadow-xl ring-1 ring-black/5 dark:ring-white/10">
         <div className="flex items-center justify-between pb-3 border-b border-theme">
-          <h2 className="text-base font-bold text-primary tracking-tight">
+          <h2 className="text-base font-semibold text-primary tracking-tight">
             Create API Key
           </h2>
           <button
@@ -112,7 +112,7 @@ export default function CreateApiKeyModal({
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Production backend, Local dev"
               autoFocus
-              className="w-full h-10 px-3 text-xs bg-surface-subtle border border-theme rounded-lg text-primary placeholder:text-muted focus:outline-none focus:border-terracotta transition-colors"
+              className="w-full h-10 px-3 text-xs bg-surface-subtle border border-theme rounded-md text-primary placeholder:text-muted focus:outline-none focus:border-muted transition-colors"
             />
             <p className="text-[11px] text-muted mt-1 leading-normal">
               A recognizable label to identify where this key is being used.
@@ -126,14 +126,14 @@ export default function CreateApiKeyModal({
               type="button"
               onClick={onClose}
               disabled={loading || isRefreshing}
-              className="px-3.5 py-2 text-xs font-medium text-muted hover:text-primary transition-colors cursor-pointer disabled:opacity-50 border border-theme bg-surface-subtle hover:bg-surface rounded-lg"
+              className="px-3.5 py-2 text-xs font-medium text-muted hover:text-primary transition-colors cursor-pointer disabled:opacity-50 border border-theme bg-surface-subtle hover:bg-surface rounded-md"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={loading || isRefreshing}
-              className="px-4 py-2 bg-nav-btn font-semibold text-xs rounded-lg transition-colors cursor-pointer disabled:opacity-50 shadow-xs"
+              className="px-4 py-2 bg-nav-btn font-semibold text-xs rounded-md transition-colors cursor-pointer disabled:opacity-50"
             >
               {loading || isRefreshing ? "Generating..." : "Create Secret Key"}
             </button>

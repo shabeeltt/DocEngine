@@ -9,7 +9,7 @@ export default function EditorSkeleton() {
           <div className="h-10 bg-surface-subtle rounded-md" />
         </aside>
         <main className="flex-1 p-8 flex justify-center bg-page">
-          <div className="w-full max-w-[720px] bg-white rounded-lg border border-[#DCDCDA] p-8 min-h-[800px]" />
+          <div className="w-full max-w-[720px] bg-white rounded-md border border-[#DCDCDA] p-8 min-h-[800px]" />
         </main>
         <aside className="w-80 border-l border-theme bg-surface shrink-0 p-4 space-y-3">
           <div className="h-4 w-32 bg-surface-subtle rounded" />

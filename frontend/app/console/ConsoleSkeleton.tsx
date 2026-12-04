@@ -6,7 +6,7 @@ export default function ConsoleSkeleton() {
         <div className="animate-pulse space-y-4">
           <div className="h-6 w-48 bg-surface-subtle rounded-md" />
           <div className="h-4 w-72 bg-surface-subtle rounded-md" />
-          <div className="h-48 border border-theme bg-surface rounded-xl mt-6" />
+          <div className="h-48 border border-theme bg-surface rounded-lg mt-6" />
         </div>
       </main>
     </div>

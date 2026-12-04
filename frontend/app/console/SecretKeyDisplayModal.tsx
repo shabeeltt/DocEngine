@@ -47,10 +47,10 @@ export default function SecretKeyDisplayModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <div className="w-full max-w-lg border border-theme bg-surface rounded-xl p-6 shadow-2xl ring-1 ring-black/5 dark:ring-white/10">
+      <div className="w-full max-w-lg border border-theme bg-surface rounded-lg p-6 shadow-xl ring-1 ring-black/5 dark:ring-white/10">
         <div className="flex items-center justify-between pb-3 border-b border-theme">
           <div>
-            <h2 className="text-base font-bold text-primary tracking-tight">
+            <h2 className="text-base font-semibold text-primary tracking-tight">
               {isRegenerated ? "API Secret Key Regenerated" : "API Secret Key Generated"}
             </h2>
             <p className="text-xs text-muted mt-0.5">
@@ -67,15 +67,15 @@ export default function SecretKeyDisplayModal({
         </div>
 
         <div className="my-5 space-y-4">
-          <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-terracotta/10 border border-terracotta/30 text-terracotta text-xs leading-relaxed">
+          <div className="flex items-start gap-2.5 p-3.5 rounded-md bg-terracotta/10 border border-terracotta/30 text-terracotta text-xs leading-relaxed">
             <div>
               {isRegenerated ? (
                 <>
-                  <span className="font-bold">Your previous key has been deactivated.</span> Please copy and replace it in your backend services now. For your security, this key will never be displayed again.
+                  <span className="font-semibold">Your previous key has been deactivated.</span> Please copy and replace it in your backend services now. For your security, this key will never be displayed again.
                 </>
               ) : (
                 <>
-                  <span className="font-bold">Save this secret key somewhere safe.</span> For your security, this key will never be displayed again after closing this window.
+                  <span className="font-semibold">Save this secret key somewhere safe.</span> For your security, this key will never be displayed again after closing this window.
                 </>
               )}
             </div>
@@ -90,12 +90,12 @@ export default function SecretKeyDisplayModal({
                 type="text"
                 readOnly
                 value={rawKey}
-                className="flex-1 h-10 px-3 text-xs font-mono bg-surface-subtle border border-theme rounded-lg text-primary select-all focus:outline-none"
+                className="flex-1 h-10 px-3 text-xs font-mono bg-surface-subtle border border-theme rounded-md text-primary select-all focus:outline-none"
               />
               <button
                 type="button"
                 onClick={handleCopy}
-                className="h-10 px-4 bg-nav-btn font-semibold text-xs rounded-lg transition-colors cursor-pointer shadow-xs flex items-center gap-1.5 shrink-0"
+                className="h-10 px-4 bg-nav-btn font-semibold text-xs rounded-md transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
               >
                 {copied ? (
                   <>
@@ -117,7 +117,7 @@ export default function SecretKeyDisplayModal({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 border border-theme bg-surface-subtle hover:bg-surface text-primary font-semibold text-xs rounded-lg transition-colors cursor-pointer"
+            className="px-4 py-2 border border-theme bg-surface-subtle hover:bg-surface text-primary font-semibold text-xs rounded-md transition-colors cursor-pointer"
           >
             Done
           </button>

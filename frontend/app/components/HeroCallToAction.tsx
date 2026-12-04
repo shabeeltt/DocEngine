@@ -30,13 +30,13 @@ export default function HeroCallToAction() {
     <div className="mt-8 flex flex-wrap items-center gap-3">
       <Link
         href={user ? "/console" : "/signup"}
-        className="px-5 py-2.5 bg-terracotta text-white text-xs font-semibold rounded-lg hover:opacity-90 transition-opacity shadow-sm"
+        className="px-5 py-2.5 bg-terracotta text-white text-xs font-semibold rounded-md hover:opacity-90 transition-opacity"
       >
         {user ? "Open Console" : "Start Building Free"}
       </Link>
       <a
         href="#features"
-        className="px-5 py-2.5 border border-theme bg-surface-subtle text-primary text-xs font-medium rounded-lg hover:border-terracotta transition-colors"
+        className="px-5 py-2.5 border border-theme bg-surface-subtle text-primary text-xs font-medium rounded-md hover:border-terracotta transition-colors"
       >
         How It Works
       </a>

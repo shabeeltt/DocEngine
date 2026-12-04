@@ -23,7 +23,7 @@ export default function ThemeToggle() {
       onClick={toggle}
       title="Toggle dark mode"
       aria-label="Toggle dark mode"
-      className="w-9 h-9 flex items-center justify-center rounded-lg border border-theme bg-surface-subtle text-primary hover:text-terracotta hover:border-terracotta transition-colors cursor-pointer"
+      className="w-9 h-9 flex items-center justify-center rounded-md border border-theme bg-surface-subtle text-primary hover:text-terracotta hover:border-terracotta transition-colors cursor-pointer"
     >
       {/* sun icon, shown in dark mode */}
       <svg

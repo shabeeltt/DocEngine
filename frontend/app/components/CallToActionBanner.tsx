@@ -40,13 +40,13 @@ export default function CallToActionBanner() {
         <div className="flex items-center gap-3">
           <Link
             href={user ? "/console" : "/signup"}
-            className="px-6 py-3 bg-terracotta text-white text-xs font-semibold rounded-lg hover:opacity-90 transition-opacity shadow-sm"
+            className="px-6 py-3 bg-terracotta text-white text-xs font-semibold rounded-md hover:opacity-90 transition-opacity"
           >
             {user ? "Open Console" : "Start Free Today"}
           </Link>
           <Link
             href="/docs"
-            className="px-6 py-3 border border-white/30 bg-white/10 text-white text-xs font-medium rounded-lg hover:bg-white/20 transition-colors"
+            className="px-6 py-3 border border-white/30 bg-white/10 text-white text-xs font-medium rounded-md hover:bg-white/20 transition-colors"
           >
             Read Documentation
           </Link>

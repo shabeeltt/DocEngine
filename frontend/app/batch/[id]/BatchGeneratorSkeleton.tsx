@@ -6,12 +6,12 @@ export default function BatchGeneratorSkeleton() {
           <div className="h-4 w-20 bg-surface-subtle animate-pulse rounded" />
           <div className="h-5 w-40 bg-surface-subtle animate-pulse rounded" />
         </div>
-        <div className="h-8 w-28 bg-surface-subtle animate-pulse rounded-lg" />
+        <div className="h-8 w-28 bg-surface-subtle animate-pulse rounded-md" />
       </header>
 
       <main className="flex-1 p-6 w-full space-y-6">
-        <div className="h-32 bg-surface border border-theme rounded-xl animate-pulse" />
-        <div className="h-64 bg-surface border border-theme rounded-xl animate-pulse" />
+        <div className="h-32 bg-surface border border-theme rounded-lg animate-pulse" />
+        <div className="h-64 bg-surface border border-theme rounded-lg animate-pulse" />
       </main>
     </div>
   );

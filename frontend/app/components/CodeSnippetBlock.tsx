@@ -28,11 +28,11 @@ export default function CodeSnippetBlock({
   };
 
   return (
-    <div className="border border-theme bg-surface rounded-xl overflow-hidden shadow-xs">
+    <div className="border border-theme bg-surface rounded-lg overflow-hidden">
       <div className="flex items-center justify-between px-4 py-2.5 bg-surface-subtle border-b border-theme text-xs">
         <div className="flex items-center gap-2">
           {title && (
-            <span className="font-bold text-primary tracking-tight text-xs">
+            <span className="font-semibold text-primary tracking-tight text-xs">
               {title}
             </span>
           )}
