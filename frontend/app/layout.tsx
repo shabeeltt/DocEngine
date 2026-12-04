@@ -51,7 +51,7 @@ export default function RootLayout({
                 const saved = localStorage.getItem('docengine-theme');
                 const dark = saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches);
                 if (dark) document.documentElement.classList.add('dark');
-              } catch (_) {}
+              } catch {}
               try {
                 if ('scrollRestoration' in history) {
                   history.scrollRestoration = 'manual';
@@ -60,7 +60,7 @@ export default function RootLayout({
                   history.replaceState(null, '', window.location.pathname + window.location.search);
                 }
                 window.scrollTo(0, 0);
-              } catch (_) {}
+              } catch {}
             `,
           }}
         />

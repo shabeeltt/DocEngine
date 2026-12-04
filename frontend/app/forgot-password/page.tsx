@@ -7,6 +7,7 @@ import ThemeToggle from "../components/ThemeToggle";
 import { validateEmail } from "../utils/validation";
 
 import { createClient } from "../utils/supabase/client";
+import { getErrorMessage } from "../utils/errorHelpers";
 
 // forgot password reset request page
 export default function ForgotPasswordPage() {
@@ -49,8 +50,8 @@ export default function ForgotPasswordPage() {
 
       setLoading(false);
       setSubmitted(true);
-    } catch (err: any) {
-      setError(err.message || "Failed to dispatch password recovery email.");
+    } catch (err) {
+      setError(getErrorMessage(err, "Failed to dispatch password recovery email."));
       setLoading(false);
     }
   };

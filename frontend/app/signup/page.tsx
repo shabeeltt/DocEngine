@@ -7,6 +7,7 @@ import Logo from "../components/Logo";
 import ThemeToggle from "../components/ThemeToggle";
 import { validateName, validateEmail, validatePassword } from "../utils/validation";
 import { createClient } from "../utils/supabase/client";
+import { getErrorMessage } from "../utils/errorHelpers";
 
 // sign up page supporting account registration with credentials and oauth
 export default function SignUpPage() {
@@ -60,8 +61,8 @@ export default function SignUpPage() {
       if (error) {
         setMessage(error.message);
       }
-    } catch (err: any) {
-      setMessage(err.message || "Failed to initiate oauth provider.");
+    } catch (err) {
+      setMessage(getErrorMessage(err, "Failed to initiate oauth provider."));
     }
   };
 
@@ -113,8 +114,8 @@ export default function SignUpPage() {
         setMessage("Account created. Please check your email inbox to confirm your registration.");
         setLoading(false);
       }
-    } catch (err: any) {
-      setMessage(err.message || "Failed to create account.");
+    } catch (err) {
+      setMessage(getErrorMessage(err, "Failed to create account."));
       setLoading(false);
     }
   };

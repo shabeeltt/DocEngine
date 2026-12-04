@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "../utils/supabase/client";
+import type { User } from "@supabase/supabase-js";
 
 // call to action banner component with dynamic auth state
 export default function CallToActionBanner() {
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<User | null>(null);
 
   useEffect(() => {
     const supabase = createClient();

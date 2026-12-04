@@ -7,6 +7,7 @@ import Logo from "../components/Logo";
 import ThemeToggle from "../components/ThemeToggle";
 import { validateEmail } from "../utils/validation";
 import { createClient } from "../utils/supabase/client";
+import { getErrorMessage } from "../utils/errorHelpers";
 
 function SignInContent() {
   const router = useRouter();
@@ -56,8 +57,8 @@ function SignInContent() {
       if (error) {
         setMessage(error.message);
       }
-    } catch (err: any) {
-      setMessage(err.message || "Failed to initiate oauth provider.");
+    } catch (err) {
+      setMessage(getErrorMessage(err, "Failed to initiate oauth provider."));
     }
   };
 
@@ -94,8 +95,8 @@ function SignInContent() {
 
       router.push(targetRedirect);
       router.refresh();
-    } catch (err: any) {
-      setMessage(err.message || "An unexpected error occurred during sign in.");
+    } catch (err) {
+      setMessage(getErrorMessage(err, "An unexpected error occurred during sign in."));
       setLoading(false);
     }
   };

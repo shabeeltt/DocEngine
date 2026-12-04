@@ -10,17 +10,23 @@ export default function NavigationProgressBar() {
   const [progress, setProgress] = useState(0);
   const [isVisible, setIsVisible] = useState(false);
 
-  // complete animation when route changes
+  // when the route changes, jump to 100%
+  const route = `${pathname}?${searchParams}`;
+  const [lastRoute, setLastRoute] = useState(route);
+  if (route !== lastRoute) {
+    setLastRoute(route);
+    if (isVisible) setProgress(100);
+  }
+
+  // after reaching 100%, fade out and reset
   useEffect(() => {
-    if (isVisible) {
-      setProgress(100);
-      const timer = setTimeout(() => {
-        setIsVisible(false);
-        setProgress(0);
-      }, 250);
-      return () => clearTimeout(timer);
-    }
-  }, [pathname, searchParams]);
+    if (progress !== 100) return;
+    const timer = setTimeout(() => {
+      setIsVisible(false);
+      setProgress(0);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [progress]);
 
   // capture internal link clicks to start progress bar immediately
   useEffect(() => {

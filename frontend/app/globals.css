@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* make dark: utilities follow the .dark class set by the theme toggle */
+@custom-variant dark (&:where(.dark, .dark *));
+
 html {
   scroll-behavior: smooth;
 }

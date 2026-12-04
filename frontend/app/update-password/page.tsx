@@ -7,6 +7,7 @@ import Logo from "../components/Logo";
 import ThemeToggle from "../components/ThemeToggle";
 import { validatePassword } from "../utils/validation";
 import { createClient } from "../utils/supabase/client";
+import { getErrorMessage } from "../utils/errorHelpers";
 
 function UpdatePasswordContent() {
   const router = useRouter();
@@ -89,8 +90,8 @@ function UpdatePasswordContent() {
       setTimeout(() => {
         router.push("/console");
       }, 2000);
-    } catch (err: any) {
-      setMessage(err.message || "An unexpected error occurred while updating password.");
+    } catch (err) {
+      setMessage(getErrorMessage(err, "An unexpected error occurred while updating password."));
       setLoading(false);
     }
   };

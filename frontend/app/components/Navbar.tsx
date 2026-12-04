@@ -5,10 +5,11 @@ import Link from "next/link";
 import Logo from "./Logo";
 import ThemeToggle from "./ThemeToggle";
 import { createClient } from "../utils/supabase/client";
+import type { User } from "@supabase/supabase-js";
 
 // top navigation bar component with reactive auth state
 export default function Navbar() {
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<User | null>(null);
 
   useEffect(() => {
     const supabase = createClient();
@@ -36,12 +37,12 @@ export default function Navbar() {
         </Link>
 
         <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-muted">
-          <a href="/#features" className="hover:text-primary transition-colors">
+          <Link href="/#features" className="hover:text-primary transition-colors">
             Features
-          </a>
-          <a href="/#templates" className="hover:text-primary transition-colors">
+          </Link>
+          <Link href="/#templates" className="hover:text-primary transition-colors">
             Templates
-          </a>
+          </Link>
           <Link href="/docs" className="hover:text-primary transition-colors">
             Documentation
           </Link>
