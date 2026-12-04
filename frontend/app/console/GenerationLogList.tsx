@@ -1,8 +1,12 @@
 "use client";
 
 import { useState, useMemo, useTransition } from "react";
-import { Check, Copy, RefreshCw, ChevronLeft, ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { motion } from "motion/react";
+import { Check, Copy, RefreshCw, ChevronLeft, ChevronRight, ScrollText, SearchX } from "lucide-react";
+import EmptyState from "../components/EmptyState";
+import { useUrlParam } from "../utils/urlState";
+import { PAGE_SIZE_OPTIONS, getSavedPageSize, savePageSize } from "../utils/userPreferences";
 
 export interface GenerationLogRow {
   id: string;
@@ -16,21 +20,58 @@ export interface GenerationLogRow {
 }
 
 interface GenerationLogListProps {
+  // the latest logs loaded by the console
   logs: GenerationLogRow[];
+  // every log the user has, which can be more than were loaded
+  totalCount: number;
 }
 
-const PAGE_SIZE = 10;
+type StatusFilter = "all" | "success" | "failed";
+type SourceFilter = "all" | GenerationLogRow["source"];
 
-export default function GenerationLogList({ logs }: GenerationLogListProps) {
+const SOURCE_LABELS: Record<SourceFilter, string> = {
+  all: "All sources",
+  api: "API",
+  excel_batch: "Batch",
+  preview: "Editor",
+};
+
+const filterButton = (active: boolean) =>
+  `h-7 px-2.5 rounded text-xs font-medium transition-colors cursor-pointer ${
+    active ? "bg-surface text-primary" : "text-muted hover:text-primary"
+  }`;
+
+const pageButton =
+  "h-7 w-7 inline-flex items-center justify-center rounded-md border border-theme bg-surface text-primary hover:bg-surface-subtle disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer";
+
+export default function GenerationLogList({ logs, totalCount }: GenerationLogListProps) {
   const router = useRouter();
-  const [statusFilter, setStatusFilter] = useState<"all" | "success" | "failed">("all");
-  const [sourceFilter, setSourceFilter] = useState<"all" | "api" | "excel_batch" | "preview">("all");
-  const [currentPage, setCurrentPage] = useState(1);
+  // filters and page live in the url, so a refresh or a link keeps the same view
+  const [statusParam, setStatusParam] = useUrlParam("status");
+  const [sourceParam, setSourceParam] = useUrlParam("source");
+  const [pageParam, setPageParam] = useUrlParam("page");
+  const statusFilter: StatusFilter = statusParam === "success" || statusParam === "failed" ? statusParam : "all";
+  const sourceFilter: SourceFilter =
+    sourceParam && sourceParam in SOURCE_LABELS ? (sourceParam as SourceFilter) : "all";
+  const page = Math.max(1, Number(pageParam) || 1);
+
+  const changePage = (value: number) => setPageParam(value > 1 ? String(value) : null);
+
+  const changeStatus = (value: StatusFilter) => {
+    setStatusParam(value === "all" ? null : value);
+    changePage(1);
+  };
+
+  const changeSource = (value: SourceFilter) => {
+    setSourceParam(value === "all" ? null : value);
+    changePage(1);
+  };
+
+  // this list only mounts after the logs tab is opened, so reading the browser setting here is safe
+  const [pageSize, setPageSize] = useState(getSavedPageSize);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isRefreshing, startRefresh] = useTransition();
 
-
-  // handle copy id
   const handleCopyId = async (id: string) => {
     try {
       await navigator.clipboard.writeText(id);
@@ -39,122 +80,92 @@ export default function GenerationLogList({ logs }: GenerationLogListProps) {
     } catch {}
   };
 
-  // refresh logs
-  // spinner runs until the new logs are rendered
-  const handleRefresh = () => {
-    startRefresh(() => {
-      router.refresh();
-    });
+  // reload the console data, the spinner runs until the new logs are on screen
+  const handleRefresh = () => startRefresh(() => router.refresh());
+
+  const handlePageSize = (size: number) => {
+    setPageSize(size);
+    savePageSize(size);
+    changePage(1);
   };
 
-  // computed metrics
-  const metrics = useMemo(() => {
-    const total = logs.length;
-    if (total === 0) return { total: 0, successRate: "100%", avgLatency: "0ms" };
-
+  // stats over the loaded logs
+  const stats = useMemo(() => {
     const successCount = logs.filter((l) => l.status === "success").length;
-    const rate = ((successCount / total) * 100).toFixed(1);
-
-    const validDurations = logs
-      .map((l) => l.duration_ms)
-      .filter((d): d is number => typeof d === "number" && d > 0);
-    const avg = validDurations.length > 0
-      ? Math.round(validDurations.reduce((acc, v) => acc + v, 0) / validDurations.length)
-      : 0;
-
+    const durations = logs.map((l) => l.duration_ms).filter((d): d is number => typeof d === "number" && d > 0);
+    const average = durations.length ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length) : 0;
     return {
-      total,
-      successRate: `${rate}%`,
-      avgLatency: `${avg}ms`,
+      successRate: logs.length ? `${((successCount / logs.length) * 100).toFixed(1)}%` : "-",
+      averageRender: average ? `${average} ms` : "-",
     };
   }, [logs]);
 
-  // filtered logs
-  const filteredLogs = useMemo(() => {
-    return logs.filter((log) => {
-      if (statusFilter !== "all" && log.status !== statusFilter) return false;
-      if (sourceFilter !== "all" && log.source !== sourceFilter) return false;
-      return true;
-    });
-  }, [logs, statusFilter, sourceFilter]);
+  const filteredLogs = useMemo(
+    () =>
+      logs.filter(
+        (log) =>
+          (statusFilter === "all" || log.status === statusFilter) &&
+          (sourceFilter === "all" || log.source === sourceFilter)
+      ),
+    [logs, statusFilter, sourceFilter]
+  );
 
-  // pagination calculations
-  const totalPages = Math.ceil(filteredLogs.length / PAGE_SIZE) || 1;
-  const paginatedLogs = useMemo(() => {
-    const startIndex = (currentPage - 1) * PAGE_SIZE;
-    return filteredLogs.slice(startIndex, startIndex + PAGE_SIZE);
-  }, [filteredLogs, currentPage]);
+  const totalPages = Math.max(1, Math.ceil(filteredLogs.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const firstIndex = (currentPage - 1) * pageSize;
+  const visibleLogs = filteredLogs.slice(firstIndex, firstIndex + pageSize);
 
   if (logs.length === 0) {
     return (
-      <div className="border border-dashed border-theme rounded-lg p-8 text-center bg-surface flex flex-col items-center justify-center">
-        <h3 className="text-sm font-semibold text-primary tracking-tight">
-          No generation logs yet
-        </h3>
-        <p className="text-xs text-muted mt-1 max-w-sm leading-normal">
-          Generate PDFs via the Spreadsheet Batch Studio, Designer preview, or call the REST API to see logs here.
-        </p>
-      </div>
+      <EmptyState
+        icon={ScrollText}
+        title="No PDFs generated yet"
+      />
     );
   }
 
+  const isPartial = totalCount > logs.length;
+
   return (
     <div className="space-y-3">
-      {/* metrics strip */}
+      {/* stats */}
       <div className="grid grid-cols-3 divide-x divide-theme border border-theme bg-surface rounded-lg">
         {[
-          { label: "Generations", value: metrics.total },
-          { label: "Success rate", value: metrics.successRate },
-          { label: "Avg render", value: metrics.avgLatency },
-        ].map((m) => (
-          <div key={m.label} className="px-4 py-2.5">
-            <div className="text-[11px] text-muted">{m.label}</div>
-            <div className="text-base font-semibold text-primary tabular-nums">{m.value}</div>
+          { label: "Generations", value: totalCount.toLocaleString() },
+          { label: isPartial ? `Success rate, last ${logs.length}` : "Success rate", value: stats.successRate },
+          { label: isPartial ? `Average render, last ${logs.length}` : "Average render", value: stats.averageRender },
+        ].map((item) => (
+          <div key={item.label} className="px-4 py-2.5 min-w-0">
+            <div className="text-[11px] text-muted truncate">{item.label}</div>
+            <div className="text-base font-semibold text-primary tabular-nums">{item.value}</div>
           </div>
         ))}
       </div>
 
-      {/* filter bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* filters */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          {/* status filter */}
-          <div className="flex items-center gap-1 border border-theme rounded-md p-0.5 bg-surface-subtle text-xs">
+          <div className="flex items-center gap-0.5 border border-theme rounded-md p-0.5 bg-surface-subtle">
             {(["all", "success", "failed"] as const).map((s) => (
               <button
                 key={s}
                 type="button"
-                onClick={() => {
-                  setStatusFilter(s);
-                  setCurrentPage(1);
-                }}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer capitalize ${
-                  statusFilter === s
-                    ? "bg-surface text-primary"
-                    : "text-muted hover:text-primary"
-                }`}
+                onClick={() => changeStatus(s)}
+                className={`${filterButton(statusFilter === s)} capitalize`}
               >
                 {s}
               </button>
             ))}
           </div>
-
-          {/* source filter */}
-          <div className="flex items-center gap-1 border border-theme rounded-md p-0.5 bg-surface-subtle text-xs">
-            {(["all", "api", "excel_batch", "preview"] as const).map((src) => (
+          <div className="flex items-center gap-0.5 border border-theme rounded-md p-0.5 bg-surface-subtle">
+            {(Object.keys(SOURCE_LABELS) as SourceFilter[]).map((src) => (
               <button
                 key={src}
                 type="button"
-                onClick={() => {
-                  setSourceFilter(src);
-                  setCurrentPage(1);
-                }}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
-                  sourceFilter === src
-                    ? "bg-surface text-primary"
-                    : "text-muted hover:text-primary"
-                }`}
+                onClick={() => changeSource(src)}
+                className={filterButton(sourceFilter === src)}
               >
-                {src === "all" ? "All Sources" : src === "excel_batch" ? "Batch" : src.toUpperCase()}
+                {SOURCE_LABELS[src]}
               </button>
             ))}
           </div>
@@ -164,136 +175,139 @@ export default function GenerationLogList({ logs }: GenerationLogListProps) {
           type="button"
           onClick={handleRefresh}
           disabled={isRefreshing}
-          className="h-8 px-2.5 rounded-md border border-theme bg-surface hover:bg-surface-subtle text-xs font-semibold text-primary transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          className="h-8 px-2.5 rounded-md border border-theme bg-surface hover:bg-surface-subtle text-xs font-medium text-primary flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
           <RefreshCw className={`w-3.5 h-3.5 text-muted ${isRefreshing ? "animate-spin" : ""}`} />
-          <span>Refresh</span>
+          Refresh
         </button>
       </div>
 
-      {/* logs table */}
+      {/* table */}
       <div className="border border-theme bg-surface rounded-lg overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead className="bg-surface-subtle border-b border-theme text-[11px] font-semibold text-muted">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-theme text-muted">
               <tr>
-                <th className="py-2.5 px-3 text-center w-12 font-mono">S.No</th>
-                <th className="py-2.5 px-4">Log ID</th>
-                <th className="py-2.5 px-4">Template</th>
-                <th className="py-2.5 px-4">Source</th>
-                <th className="py-2.5 px-4">Status</th>
-                <th className="py-2.5 px-4">Duration</th>
-                <th className="py-2.5 px-4 text-right">Timestamp</th>
+                <th className="py-2 px-4 font-medium">Template</th>
+                <th className="py-2 px-4 font-medium">Source</th>
+                <th className="py-2 px-4 font-medium">Status</th>
+                <th className="py-2 px-4 font-medium text-right">Duration</th>
+                <th className="py-2 px-4 font-medium">Time</th>
+                <th className="py-2 px-4 font-medium">Log id</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-theme">
-              {paginatedLogs.map((log, idx) => {
-                const serialNumber = (currentPage - 1) * PAGE_SIZE + idx + 1;
-                const date = new Date(log.created_at);
-                const formattedDate = date.toLocaleDateString(undefined, {
-                  month: "short",
-                  day: "numeric",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                  second: "2-digit",
-                });
-
-                return (
-                  <tr key={log.id} className="hover:bg-surface-subtle/50 transition-colors">
-                    {/* serial number */}
-                    <td className="py-2.5 px-3 text-center font-mono text-[11px] text-muted">
-                      {serialNumber}
-                    </td>
-
-                    {/* log id */}
-                    <td className="py-2.5 px-4 font-mono text-[11px] text-muted">
-                      <button
-                        type="button"
-                        onClick={() => handleCopyId(log.id)}
-                        className="inline-flex items-center gap-1 hover:text-primary cursor-pointer transition-colors"
-                        title="Click to copy full log ID"
-                      >
-                        <span>{log.id.slice(0, 8)}...</span>
-                        {copiedId === log.id ? (
-                          <Check className="w-3 h-3 text-terracotta shrink-0" />
-                        ) : (
-                          <Copy className="w-3 h-3 opacity-40 shrink-0" />
-                        )}
-                      </button>
-                    </td>
-
-                    {/* template name */}
-                    <td className="py-2.5 px-4 font-medium text-primary">
-                      {log.template_name || (log.template_id ? `Template (${log.template_id.slice(0, 6)})` : "Ad-hoc Template")}
-                    </td>
-
-                    {/* source */}
-                    <td className="py-2.5 px-4">
-                      <span className="text-[11px] font-mono text-muted">
-                        {log.source === "api" ? "api" : log.source === "excel_batch" ? "batch" : "preview"}
-                      </span>
-                    </td>
-
-                    {/* status */}
-                    <td className="py-2.5 px-4">
-                      <span
-                        className={`text-[11px] font-semibold ${
-                          log.status === "success" ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"
-                        }`}
-                      >
-                        {log.status === "success" ? "Success" : "Failed"}
-                      </span>
-                    </td>
-
-                    {/* duration */}
-                    <td className="py-2.5 px-4 font-mono text-[11px] text-muted">
-                      {typeof log.duration_ms === "number" ? `${log.duration_ms}ms` : "-"}
-                    </td>
-
-                    {/* timestamp */}
-                    <td className="py-2.5 px-4 text-right text-[11px] text-muted font-mono">
-                      {formattedDate}
-                    </td>
-                  </tr>
-                );
-              })}
+              {visibleLogs.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-muted">
+                    <SearchX className="w-4 h-4 mx-auto mb-2" />
+                    No logs match these filters.
+                    <button
+                      type="button"
+                      onClick={() => {
+                        changeStatus("all");
+                        changeSource("all");
+                      }}
+                      className="block mx-auto mt-2 text-primary underline underline-offset-2 cursor-pointer"
+                    >
+                      Clear filters
+                    </button>
+                  </td>
+                </tr>
+              )}
+              {visibleLogs.map((log, idx) => (
+                // rows fade up slightly, one after another, when the page or filter changes
+                <motion.tr
+                  key={log.id}
+                  initial={{ opacity: 0, y: 2 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.12, delay: Math.min(idx, 10) * 0.01 }}
+                  className="hover:bg-surface-subtle/60 transition-colors"
+                >
+                  <td className="py-2 px-4 text-primary">
+                    {log.template_name || <span className="text-muted">Inline template</span>}
+                  </td>
+                  <td className="py-2 px-4 text-muted">{SOURCE_LABELS[log.source]}</td>
+                  <td className="py-2 px-4">
+                    <span className={log.status === "success" ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}>
+                      {log.status === "success" ? "Success" : "Failed"}
+                    </span>
+                  </td>
+                  <td className="py-2 px-4 text-muted text-right tabular-nums">
+                    {typeof log.duration_ms === "number" ? `${log.duration_ms} ms` : "-"}
+                  </td>
+                  <td className="py-2 px-4 text-muted whitespace-nowrap tabular-nums">
+                    {new Date(log.created_at).toLocaleString(undefined, {
+                      month: "short",
+                      day: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                  </td>
+                  <td className="py-2 px-4">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyId(log.id)}
+                      className="inline-flex items-center gap-1 font-mono text-[11px] text-muted hover:text-primary cursor-pointer"
+                      title="Copy the full log id"
+                    >
+                      {log.id.slice(0, 8)}
+                      {copiedId === log.id ? <Check className="w-3 h-3 text-green-600" /> : <Copy className="w-3 h-3 opacity-50" />}
+                    </button>
+                  </td>
+                </motion.tr>
+              ))}
             </tbody>
           </table>
         </div>
 
-        {/* pagination footer */}
-        <div className="px-4 py-3 border-t border-theme bg-surface-subtle flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted">
-          <div>
-            Showing <span className="font-semibold text-primary">{Math.min((currentPage - 1) * PAGE_SIZE + 1, filteredLogs.length)}</span> to{" "}
-            <span className="font-semibold text-primary">{Math.min(currentPage * PAGE_SIZE, filteredLogs.length)}</span> of{" "}
-            <span className="font-semibold text-primary">{filteredLogs.length}</span> logs
-          </div>
+        {/* paging */}
+        <div className="px-4 py-2 border-t border-theme flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+          <span className="tabular-nums">
+            {filteredLogs.length === 0
+              ? "0 logs"
+              : `${firstIndex + 1}-${Math.min(firstIndex + pageSize, filteredLogs.length)} of ${filteredLogs.length}`}
+            {isPartial && ` (latest ${logs.length} of ${totalCount.toLocaleString()} loaded)`}
+          </span>
 
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] mr-1">
-              Page <span className="font-semibold text-primary">{currentPage}</span> of{" "}
-              <span className="font-semibold text-primary">{totalPages}</span>
-            </span>
-
-            <button
-              type="button"
-              onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-              disabled={currentPage <= 1}
-              className="p-1 rounded border border-theme bg-surface text-primary hover:bg-surface-subtle disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
-              title="Previous page"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-              disabled={currentPage >= totalPages}
-              className="p-1 rounded border border-theme bg-surface text-primary hover:bg-surface-subtle disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
-              title="Next page"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
+          <div className="flex items-center gap-3">
+            <label className="flex items-center gap-1.5">
+              Rows
+              <select
+                value={pageSize}
+                onChange={(e) => handlePageSize(Number(e.target.value))}
+                className="h-7 px-1.5 bg-surface border border-theme rounded-md text-primary cursor-pointer focus:outline-none focus:border-muted"
+              >
+                {PAGE_SIZE_OPTIONS.map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => changePage(currentPage - 1)}
+                disabled={currentPage <= 1}
+                className={pageButton}
+                title="Previous page"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <span className="px-1.5 tabular-nums">
+                {currentPage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => changePage(currentPage + 1)}
+                disabled={currentPage >= totalPages}
+                className={pageButton}
+                title="Next page"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         </div>
       </div>

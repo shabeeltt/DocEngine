@@ -7,6 +7,9 @@ import { TemplateRow } from "./TemplateList";
 import { GenerationLogRow } from "./GenerationLogList";
 import { ApiKeyRow } from "../utils/apiKeyHelpers";
 
+// how many recent logs the console loads
+const LOG_LIMIT = 500;
+
 export default async function ConsoleContent() {
   await connection();
   const supabase = await createClient();
@@ -31,12 +34,13 @@ export default async function ConsoleContent() {
     .select("id, user_id, name, key_prefix, created_at, last_used_at")
     .order("created_at", { ascending: false });
 
-  // fetch recent generation logs for current user
-  const { data: logsData } = await supabase
+  // latest logs in one request, plus the true total. paging and filters then run in the
+  // browser, so switching pages never hits the database again.
+  const { data: logsData, count: totalLogCount } = await supabase
     .from("generation_logs")
-    .select("id, user_id, template_id, source, status, duration_ms, created_at")
+    .select("id, user_id, template_id, source, status, duration_ms, created_at", { count: "exact" })
     .order("created_at", { ascending: false })
-    .limit(50);
+    .limit(LOG_LIMIT);
 
   // map template names for quick lookup
   const templateMap = new Map<string, string>();
@@ -55,11 +59,12 @@ export default async function ConsoleContent() {
         userName={user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split("@")[0]}
         userEmail={user.email || "User"}
       />
-      <main className="flex-1 w-full px-6 lg:px-10 py-4">
+      <main className="flex-1 w-full px-4 sm:px-6 lg:px-10 py-4">
         <ConsoleClient
           initialTemplates={(templates as TemplateRow[]) || []}
           initialApiKeys={(apiKeys as ApiKeyRow[]) || []}
           initialLogs={formattedLogs}
+          totalLogCount={totalLogCount ?? formattedLogs.length}
           userId={user.id}
         />
       </main>

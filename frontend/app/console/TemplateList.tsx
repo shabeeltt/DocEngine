@@ -3,7 +3,9 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Copy, Check } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { Copy, Check, FileText, SearchX } from "lucide-react";
+import EmptyState from "../components/EmptyState";
 import { createClient } from "../utils/supabase/client";
 import ConfirmationDialog from "../components/ConfirmationDialog";
 import { getErrorMessage } from "../utils/errorHelpers";
@@ -25,6 +27,7 @@ interface TemplateListProps {
   userId: string;
   onOpenCreate: () => void;
   searchQuery: string;
+  onClearSearch: () => void;
 }
 
 export default function TemplateList({
@@ -32,6 +35,7 @@ export default function TemplateList({
   userId,
   onOpenCreate,
   searchQuery,
+  onClearSearch,
 }: TemplateListProps) {
   const router = useRouter();
   const [templateToDelete, setTemplateToDelete] = useState<{ id: string; name: string } | null>(null);
@@ -115,34 +119,29 @@ export default function TemplateList({
     const text = JSON.stringify(sections);
     const matches = text.match(/\{\{([a-zA-Z0-9_-]+)\}\}/g);
     if (!matches) return [];
-    return Array.from(new Set(matches)).slice(0, 5);
+    return Array.from(new Set(matches));
   };
 
   if (templates.length === 0) {
     return (
-      <div className="border border-dashed border-theme rounded-lg p-8 text-center bg-surface">
-        <h3 className="text-sm font-semibold text-primary">No templates yet</h3>
-        <p className="text-xs text-muted mt-1 max-w-sm mx-auto">
-          Create a template, add variables like {"{{customer_name}}"}, then fill it from a spreadsheet or the API.
-        </p>
-        <button
-          onClick={onOpenCreate}
-          className="mt-4 h-8 px-3 bg-nav-btn font-medium text-xs rounded-md cursor-pointer"
-        >
-          Create template
-        </button>
-      </div>
+      <EmptyState
+        icon={FileText}
+        title="No templates yet"
+        text="Design a document once, then fill it with any data."
+        action={{ label: "New template", onClick: onOpenCreate, primary: true }}
+      />
     );
   }
 
-  const filteredTemplates = templates.filter((template) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    return (
-      template.name.toLowerCase().includes(q) ||
-      (template.description && template.description.toLowerCase().includes(q))
-    );
-  });
+  // match the name, description or template id
+  const query = searchQuery.trim().toLowerCase();
+  const filteredTemplates = templates.filter(
+    (template) =>
+      !query ||
+      template.name.toLowerCase().includes(query) ||
+      template.id.toLowerCase().includes(query) ||
+      (template.description || "").toLowerCase().includes(query)
+  );
 
   const secondaryButton =
     "h-7 px-2.5 inline-flex items-center border border-theme bg-surface hover:bg-surface-subtle text-primary font-medium rounded-md transition-colors cursor-pointer disabled:opacity-50";
@@ -150,12 +149,15 @@ export default function TemplateList({
   return (
     <div className="space-y-3">
       {filteredTemplates.length === 0 && (
-        <div className="border border-dashed border-theme rounded-lg p-8 text-center bg-surface">
-          <p className="text-xs text-muted break-all">No templates match &quot;{searchQuery}&quot;</p>
-        </div>
+        <EmptyState
+          icon={SearchX}
+          title={`No results for "${searchQuery.trim()}"`}
+          action={{ label: "Clear search", onClick: onClearSearch }}
+        />
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3">
+        <AnimatePresence initial={false}>
         {filteredTemplates.map((template) => {
           const vars = extractVariables(template.schema_json?.sections);
           const sectionsCount = template.schema_json?.sections?.length || 0;
@@ -165,8 +167,14 @@ export default function TemplateList({
           });
 
           return (
-            <div
+            // cards fade in, fade out and slide into their new spot when the list changes
+            <motion.div
               key={template.id}
+              layout
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.98 }}
+              transition={{ duration: 0.18 }}
               className="border border-theme bg-surface rounded-lg p-4 flex flex-col justify-between hover:border-muted/40 transition-colors"
             >
               <div>
@@ -191,15 +199,14 @@ export default function TemplateList({
                   )}
                 </button>
 
-                {template.description && (
-                  <p className="text-xs text-muted mt-2 line-clamp-2">{template.description}</p>
-                )}
+                {/* fixed heights here keep every card the same size, even when search leaves one */}
+                <p className="text-xs text-muted mt-2 h-8 line-clamp-2">{template.description}</p>
 
-                <div className="mt-3 flex flex-wrap gap-1 items-center">
+                <div className="mt-3 h-11 overflow-hidden flex flex-wrap content-start gap-1 items-center">
                   <span className="text-[11px] text-muted mr-1">
                     {sectionsCount} {sectionsCount === 1 ? "section" : "sections"}
                   </span>
-                  {vars.map((v) => (
+                  {vars.slice(0, 4).map((v) => (
                     <span
                       key={v}
                       className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-subtle text-muted"
@@ -207,6 +214,7 @@ export default function TemplateList({
                       {v}
                     </span>
                   ))}
+                  {vars.length > 4 && <span className="text-[11px] text-muted">+{vars.length - 4} more</span>}
                 </div>
               </div>
 
@@ -239,9 +247,10 @@ export default function TemplateList({
                   Delete
                 </button>
               </div>
-            </div>
+            </motion.div>
           );
         })}
+        </AnimatePresence>
       </div>
 
       <ConfirmationDialog

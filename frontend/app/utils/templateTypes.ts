@@ -92,6 +92,56 @@ export interface TemplateModel {
   sampleData: TemplateData;
 }
 
+// names shown in the editor for each section type
+export const SECTION_LABELS: Record<SectionType, string> = {
+  header: "Header",
+  metadata_grid: "Info grid",
+  items_table: "Item table",
+  code_verification: "QR or barcode",
+  text_block: "Notes",
+  footer: "Footer",
+};
+
+// starting settings for a section added in the editor
+export function createSectionConfig(type: SectionType): SectionConfig {
+  switch (type) {
+    case "header":
+      return { companyName: "Acme Corp", documentTitle: "INVOICE", tagline: "Official Receipt" };
+    case "metadata_grid":
+      return {
+        columns: 3,
+        fields: [
+          { label: "Document ID", value: "{{invoice_no}}" },
+          { label: "Date", value: "{{issue_date}}" },
+          { label: "Customer", value: "{{customer_name}}" },
+        ],
+      };
+    case "items_table":
+      return {
+        dataKey: "items",
+        columns: [
+          { key: "description", label: "Description", width: "60%", align: "left" },
+          { key: "quantity", label: "Qty", width: "20%", align: "center" },
+          { key: "amount", label: "Amount", width: "20%", align: "right" },
+        ],
+        showTotals: true,
+        totalLabel: "Grand Total",
+        totalValue: "{{grand_total}}",
+      };
+    case "code_verification":
+      return {
+        codeType: "qr_code",
+        value: "https://example.com/invoices/{{invoice_no}}",
+        label: "Scan to view online",
+        caption: "Links to the online copy of this document",
+      };
+    case "text_block":
+      return { heading: "Terms & Conditions", content: "{{payment_notes}}" };
+    case "footer":
+      return { notes: "Thank you for your business.", terms: "", showPageNumbers: true };
+  }
+}
+
 // default invoice template preset with dynamic variables and qr code
 export const DEFAULT_INVOICE_TEMPLATE: TemplateModel = {
   name: "Invoice with QR Code",

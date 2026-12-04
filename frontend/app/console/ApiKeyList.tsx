@@ -7,6 +7,8 @@ import { ApiKeyRow, generateRawKey, hashApiKey, maskKeyPrefix } from "../utils/a
 import ConfirmationDialog from "../components/ConfirmationDialog";
 import SecretKeyDisplayModal from "./SecretKeyDisplayModal";
 import { getErrorMessage } from "../utils/errorHelpers";
+import { KeyRound } from "lucide-react";
+import EmptyState from "../components/EmptyState";
 
 interface ApiKeyListProps {
   apiKeys: ApiKeyRow[];
@@ -98,21 +100,12 @@ export default function ApiKeyList({
 
   if (apiKeys.length === 0) {
     return (
-      <div className="border border-dashed border-theme rounded-lg p-8 text-center bg-surface flex flex-col items-center justify-center">
-        <h3 className="text-sm font-semibold text-primary tracking-tight">
-          No API keys found
-        </h3>
-        <p className="text-xs text-muted mt-1 max-w-sm leading-normal">
-          Create a key to call the PDF API from your backend or scripts.
-        </p>
-        <button
-          type="button"
-          onClick={onOpenCreate}
-          className="mt-4 px-4 py-2 bg-nav-btn font-semibold text-xs rounded-md transition-colors cursor-pointer"
-        >
-          Generate First API Key
-        </button>
-      </div>
+      <EmptyState
+        icon={KeyRound}
+        title="No API keys yet"
+        text="Keys let your own code create PDFs."
+        action={{ label: "New API key", onClick: onOpenCreate, primary: true }}
+      />
     );
   }
 

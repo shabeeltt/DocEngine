@@ -27,6 +27,18 @@ browser ──> Next.js app (Vercel) ──────────────>
 
 The template is stored as JSON sections, not raw HTML, so users cannot inject markup. The compiler in `frontend/app/utils/templateCompiler.ts` turns sections into print HTML.
 
+## Tech stack
+
+| Part | Tools |
+|---|---|
+| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 |
+| UI | lucide-react icons, motion (drag to reorder in the editor) |
+| Auth and database | Supabase (Postgres, row level security, email auth) |
+| Spreadsheets | SheetJS (xlsx, csv), JSZip for the batch download |
+| Codes | qrcode for QR, a small Code 128 encoder in `barcodeGenerator.ts` |
+| PDF worker | Node.js 22, Express 5, Puppeteer (headless Chrome), TypeScript |
+| Tests | Node's built-in test runner with tsx |
+
 ## Security notes
 
 - API key requests and log writes use the Supabase service role key on the server only. Browser code cannot import it (`server-only`).

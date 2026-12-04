@@ -13,8 +13,9 @@ import {
   downloadBatchZipArchive,
   createColumnVariableMapping,
 } from "../../utils/SpreadsheetFileParser";
-import { Loader2 } from "lucide-react";
+import { ArrowLeft, Download, Loader2, Upload } from "lucide-react";
 import { getErrorMessage } from "../../utils/errorHelpers";
+import { useLeaveConfirm } from "../../utils/useLeaveConfirm";
 
 interface BatchGeneratorStudioProps {
   template: TemplateModel & { id: string };
@@ -349,387 +350,299 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
 
   const readyCount = records.filter((r) => r.status === "ready").length;
 
+  // uploaded rows and rendered pdfs only live in this tab, so warn before they are lost
+  const hasWork = rawUploadedRows !== null || readyCount > 0 || isProcessingBatch;
+  const { confirmLeave, leaveDialog } = useLeaveConfirm(
+    hasWork,
+    "Your uploaded rows and rendered PDFs only live on this page and will be lost."
+  );
+
+  const mappedCount = variables.filter((v) => Boolean(columnMapping[v])).length;
+  const fileSlug = template.name.toLowerCase().replace(/[^a-z0-9]/g, "-");
+
+  // render one row from its button, without touching the other rows
+  const handleRenderOne = async (recordId: string) => {
+    const record = records.find((r) => r.id === recordId);
+    if (!record) return;
+    const update = (changes: Partial<BatchRecord>) =>
+      setRecords((prev) => prev.map((r) => (r.id === recordId ? { ...r, ...changes } : r)));
+
+    update({ status: "generating", error: undefined });
+    try {
+      const { blob, url } = await generateSinglePdf(record);
+      update({ status: "ready", pdfUrl: url, blob });
+    } catch (err) {
+      update({ status: "failed", error: getErrorMessage(err, "Something went wrong.") });
+    }
+  };
+
+  const handleReset = () => {
+    setRecords(initialSampleRows);
+    setRawUploadedRows(null);
+    setUploadedHeaders([]);
+    setColumnMapping({});
+    setIsMappingOpen(false);
+    setActiveInputMode("table");
+    setUploadNotice(null);
+    setParseError(null);
+  };
+
+  const showRawCsv = () => {
+    setActiveInputMode("csv_raw");
+    setRawText(
+      variables.join(",") +
+        "\n" +
+        records.map((r) => variables.map((v) => r.data[v] || "").join(",")).join("\n")
+    );
+  };
+
+  const showRawJson = () => {
+    setActiveInputMode("json_raw");
+    setRawText(JSON.stringify(records.map((r) => r.data), null, 2));
+  };
+
+  // shared button styles
+  const secondaryButton =
+    "h-8 px-3 inline-flex items-center gap-1.5 border border-theme bg-surface hover:bg-surface-subtle text-primary text-xs font-medium rounded-md transition-colors cursor-pointer disabled:opacity-50";
+  const primaryButton =
+    "h-8 px-3 inline-flex items-center gap-1.5 bg-nav-btn text-xs font-medium rounded-md transition-colors cursor-pointer disabled:opacity-50";
+  const modeTab = (active: boolean) =>
+    `h-7 px-2.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+      active ? "bg-surface-subtle text-primary" : "text-muted hover:text-primary"
+    }`;
+
+  const statusText: Record<BatchRecord["status"], { label: string; color: string }> = {
+    pending: { label: "Pending", color: "text-muted" },
+    generating: { label: "Rendering", color: "text-terracotta" },
+    ready: { label: "Ready", color: "text-green-600" },
+    failed: { label: "Failed", color: "text-red-600" },
+  };
+
   return (
-    <div className="min-h-screen bg-page text-primary flex flex-col font-sans">
-      {/* top navbar */}
-      <header className="h-14 border-b border-theme bg-surface px-6 flex items-center justify-between sticky top-0 z-20">
-        <div className="flex items-center gap-3">
+    <div className="min-h-screen bg-page text-primary flex flex-col">
+      {/* top bar */}
+      <header className="h-12 border-b border-theme bg-surface px-4 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-20">
+        <div className="flex items-center gap-3 min-w-0">
           <Link
             href="/console"
-            className="px-2.5 py-1.5 border border-theme bg-surface-subtle hover:bg-surface text-primary font-medium text-xs rounded-md transition-colors"
+            onClick={confirmLeave}
+            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:text-muted transition-colors shrink-0"
           >
+            <ArrowLeft className="w-3.5 h-3.5" />
             Back
           </Link>
-          <div className="h-4 w-[1px] bg-theme" />
-          <h1 className="font-semibold text-sm tracking-tight text-primary flex items-center gap-2">
-            <span>{template.name}</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-subtle border border-theme text-muted">
-              Batch Generator
-            </span>
-          </h1>
+          <div className="h-4 w-px bg-theme shrink-0" />
+          <h1 className="text-sm font-semibold text-primary truncate">{template.name}</h1>
+          <span className="hidden sm:inline text-xs text-muted shrink-0">/ Batch</span>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setActiveApiView(!activeApiView)}
-            className="px-3 py-1.5 border border-theme hover:border-terracotta/40 bg-surface-subtle font-medium text-xs rounded-md transition-colors cursor-pointer"
-          >
-            {activeApiView ? "Hide API Info" : "Developer REST API"}
+        <div className="flex items-center gap-2 shrink-0">
+          <button type="button" onClick={() => setActiveApiView(!activeApiView)} className={`${secondaryButton} hidden sm:inline-flex`}>
+            {activeApiView ? "Hide API example" : "API example"}
           </button>
-          <Link
-            href={`/editor/${template.id}`}
-            className="px-3 py-1.5 border border-theme bg-surface-subtle hover:bg-surface text-primary font-medium text-xs rounded-md transition-colors"
-          >
+          <Link href={`/editor/${template.id}`} onClick={confirmLeave} className={secondaryButton}>
             Open editor
           </Link>
         </div>
       </header>
 
-      {/* main content container */}
-      <main className="flex-1 w-full px-6 lg:px-10 py-6 space-y-5">
-        {/* developer rest api panel */}
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-4">
+        {/* api example for the same template */}
         {activeApiView && (
-          <div className="border border-theme bg-surface rounded-lg p-5">
-            <div className="flex items-center justify-between pb-3 border-b border-theme">
-              <div>
-                <h2 className="text-xs font-semibold text-primary tracking-tight">
-                  Developer REST API Endpoint
-                </h2>
-                <p className="text-[11px] text-muted mt-0.5">
-                  Generate PDFs from your own backend with an API key.
-                </p>
-              </div>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-surface-subtle border border-theme text-terracotta font-semibold">
-                POST /api/generate-pdf
-              </span>
+          <section className="border border-theme bg-surface rounded-lg p-4 space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-sm font-semibold text-primary">Generate from your own code</h2>
+              <span className="text-xs font-mono text-muted">POST /api/generate-pdf</span>
             </div>
-
-            <div className="mt-4">
-              <CodeSnippetBlock
-                language="bash"
-                code={`curl -X POST https://your-domain.com/api/generate-pdf \\
-  -H "Authorization: Bearer doc_live_YOUR_API_KEY" \\
+            <CodeSnippetBlock
+              language="bash"
+              code={`curl -X POST "$DOCENGINE_URL/api/generate-pdf" \\
+  -H "Authorization: Bearer $DOCENGINE_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
     "template": { "id": "${template.id}" },
     "data": ${JSON.stringify(records[0]?.data || template.sampleData || {}, null, 2)}
   }' --output document.pdf`}
-              />
-            </div>
-          </div>
+            />
+          </section>
         )}
 
-        {/* variables & download template header bar */}
-        <div className="border border-theme bg-surface rounded-lg p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
-              Template Variables ({variables.length})
+        {/* variables and file actions */}
+        <section className="border border-theme bg-surface rounded-lg p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-primary">
+              Variables <span className="text-muted font-normal">{variables.length}</span>
             </h2>
-            <div className="mt-2 flex flex-wrap gap-1.5 items-center">
+            <div className="mt-2 flex flex-wrap gap-1">
               {variables.map((v) => (
-                <span
-                  key={v}
-                  className="text-xs font-mono px-2 py-1 rounded bg-surface-subtle border border-subtle text-terracotta font-medium"
-                >
+                <span key={v} className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-surface-subtle text-muted">
                   {`{{${v}}}`}
                 </span>
               ))}
               {variables.length === 0 && (
-                <span className="text-xs text-muted italic">
-                  No dynamic placeholders found in template blocks.
-                </span>
+                <span className="text-xs text-muted">This template has no variables yet.</span>
               )}
             </div>
           </div>
 
-          {/* spreadsheet actions: upload and template download */}
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {/* download pre-formatted spreadsheet template */}
             <button
               type="button"
               onClick={() => exportSampleSpreadsheet(variables, template.sampleData, "xlsx", template.name)}
-              className="px-3 py-1.5 border border-theme hover:border-terracotta/40 bg-surface-subtle text-xs font-medium rounded-md cursor-pointer transition-colors flex items-center gap-1.5"
-              title="Download an Excel file pre-filled with matching column headers"
+              className={secondaryButton}
+              title="Excel file with the right column names"
             >
-              <span>Download Excel Template</span>
+              Excel template
             </button>
             <button
               type="button"
               onClick={() => exportSampleSpreadsheet(variables, template.sampleData, "csv", template.name)}
-              className="px-2.5 py-1.5 border border-theme hover:border-terracotta/40 bg-surface-subtle text-xs font-medium rounded-md cursor-pointer transition-colors flex items-center gap-1"
-              title="Download a CSV template"
+              className={secondaryButton}
             >
-              <span>CSV</span>
+              CSV template
             </button>
-
-            {/* upload spreadsheet file */}
-            <label className="px-3.5 py-1.5 bg-nav-btn font-semibold text-xs rounded-md cursor-pointer transition-colors flex items-center gap-1.5">
-              <span>Upload Spreadsheet</span>
-              <input
-                type="file"
-                accept=".xlsx,.xls,.csv,.tsv,.json"
-                onChange={handleFileUpload}
-                className="hidden"
-              />
-            </label>
-
-            <button
-              type="button"
-              onClick={() => {
-                setRecords(initialSampleRows);
-                setRawUploadedRows(null);
-                setUploadedHeaders([]);
-                setColumnMapping({});
-                setIsMappingOpen(false);
-                setActiveInputMode("table");
-                setUploadNotice(null);
-                setParseError(null);
-              }}
-              className="px-3 py-1.5 border border-theme hover:border-terracotta/40 bg-surface-subtle text-xs font-medium rounded-md cursor-pointer transition-colors"
-            >
+            <button type="button" onClick={handleReset} className={secondaryButton}>
               Reset
             </button>
+            <label className={primaryButton}>
+              <Upload className="w-3.5 h-3.5" />
+              Upload file
+              <input type="file" accept=".xlsx,.xls,.csv,.tsv,.json" onChange={handleFileUpload} className="hidden" />
+            </label>
           </div>
-        </div>
+        </section>
 
-        {/* upload feedback notice */}
+        {/* upload result and errors */}
         {uploadNotice && (
-          <div className="p-3 bg-surface border border-green-500/30 rounded-lg text-xs text-green-600 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span>{uploadNotice}</span>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-muted">{uploadNotice}</span>
             {uploadedHeaders.length > 0 && !isMappingOpen && (
               <button
                 type="button"
                 onClick={() => setIsMappingOpen(true)}
-                className="text-[11px] font-semibold text-terracotta hover:underline cursor-pointer ml-3"
+                className="text-primary underline underline-offset-2 cursor-pointer"
               >
-                Configure Column Mapping
+                Edit column mapping
               </button>
             )}
           </div>
         )}
+        {parseError && <p className="text-xs text-red-600">{parseError}</p>}
 
-        {/* parse error notice */}
-        {parseError && (
-          <div className="p-3 bg-surface border border-red-500/30 rounded-lg text-xs text-red-500 flex items-center gap-2">
-            <span>{parseError}</span>
-          </div>
-        )}
-
-        {/* visual spreadsheet column mapping card */}
+        {/* column mapping */}
         {uploadedHeaders.length > 0 && (
-          <div className="border border-theme bg-surface rounded-lg p-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-theme gap-2">
+          <section className="border border-theme bg-surface rounded-lg">
+            <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-xs font-semibold text-primary tracking-tight flex items-center gap-2">
-                  <span>Spreadsheet Column Mapping</span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-surface-subtle border border-theme text-muted">
-                    {uploadedHeaders.length} columns in file
-                  </span>
-                </h3>
-                <p className="text-[11px] text-muted mt-0.5 leading-normal">
-                  Map each template variable to a column from your spreadsheet. The table updates in real time.
+                <h2 className="text-sm font-semibold text-primary">Column mapping</h2>
+                <p className="text-xs text-muted mt-0.5">
+                  {mappedCount} of {variables.length} variables matched to {uploadedHeaders.length} columns in the file.
                 </p>
               </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="text-[11px] font-medium text-muted">
-                  {variables.filter((v) => Boolean(columnMapping[v])).length} of {variables.length} mapped
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setIsMappingOpen(!isMappingOpen)}
-                  className="px-2.5 py-1 text-xs font-semibold border border-theme rounded-md bg-surface-subtle hover:bg-surface transition-colors cursor-pointer"
-                >
-                  {isMappingOpen ? "Collapse Mapping" : "Edit Mapping"}
-                </button>
-              </div>
+              <button type="button" onClick={() => setIsMappingOpen(!isMappingOpen)} className={secondaryButton}>
+                {isMappingOpen ? "Hide" : "Edit"}
+              </button>
             </div>
 
             {isMappingOpen && (
-              <div className="mt-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="border-t border-subtle p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-3">
                 {variables.map((variable) => {
                   const mappedCol = columnMapping[variable] || "";
-                  const previewVal = mappedCol && rawUploadedRows?.[0]?.[mappedCol];
+                  const previewVal = mappedCol ? rawUploadedRows?.[0]?.[mappedCol] : undefined;
 
                   return (
-                    <div
-                      key={variable}
-                      className={`p-3 rounded-lg border transition-colors flex flex-col gap-2 ${
-                        mappedCol
-                          ? "border-theme bg-surface-subtle/40"
-                          : "border-terracotta/40 bg-terracotta/5"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-mono font-semibold text-terracotta">
-                          {`{{${variable}}}`}
-                        </span>
-                        {mappedCol ? (
-                          <span className="text-[10px] text-green-600 font-semibold flex items-center gap-1">
-                            Mapped
-                          </span>
-                        ) : (
-                          <span className="text-[10px] text-terracotta font-semibold">
-                            Needs Mapping
-                          </span>
-                        )}
-                      </div>
-
+                    <label key={variable} className="block">
+                      <span className="flex items-center justify-between text-xs mb-1">
+                        <span className="font-mono text-primary">{variable}</span>
+                        {!mappedCol && <span className="text-terracotta">Not matched</span>}
+                      </span>
                       <select
                         value={mappedCol}
                         onChange={(e) => handleMappingChange(variable, e.target.value)}
-                        className="w-full h-8 px-2 text-xs bg-surface border border-theme rounded-md text-primary focus:outline-none focus:border-muted transition-colors font-medium cursor-pointer"
+                        className="w-full h-8 px-2 text-xs bg-surface border border-theme rounded-md text-primary focus:outline-none focus:border-muted cursor-pointer"
                       >
-                        <option value="">-- Choose column from Excel --</option>
-                        {uploadedHeaders.map((header) => {
-                          const preview = rawUploadedRows?.[0]?.[header];
-                          const previewStr =
-                            preview !== undefined && preview !== ""
-                              ? ` (e.g. "${String(preview).slice(0, 16)}")`
-                              : "";
-                          return (
-                            <option key={header} value={header}>
-                              {header}
-                              {previewStr}
-                            </option>
-                          );
-                        })}
+                        <option value="">Choose a column</option>
+                        {uploadedHeaders.map((header) => (
+                          <option key={header} value={header}>
+                            {header}
+                          </option>
+                        ))}
                       </select>
-
                       {previewVal !== undefined && previewVal !== "" && (
-                        <div className="text-[10px] text-muted truncate">
-                          Row 1 preview:{" "}
-                          <span className="font-mono text-primary font-medium">
-                            {String(previewVal)}
-                          </span>
-                        </div>
+                        <span className="block mt-1 text-[11px] text-muted truncate">
+                          Row 1: <span className="font-mono">{String(previewVal)}</span>
+                        </span>
                       )}
-                    </div>
+                    </label>
                   );
                 })}
               </div>
             )}
-          </div>
+          </section>
         )}
 
-        {/* table container */}
-        <div className="border border-theme bg-surface rounded-lg overflow-hidden">
-          <div className="flex items-center justify-between border-b border-theme px-4 py-2.5 bg-surface-subtle">
+        {/* rows */}
+        <section className="border border-theme bg-surface rounded-lg overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-theme px-3 py-2">
             <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setActiveInputMode("table")}
-                className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                  activeInputMode === "table"
-                    ? "bg-surface text-primary"
-                    : "text-muted hover:text-primary"
-                }`}
-              >
-                Table View ({records.length} records)
+              <button type="button" onClick={() => setActiveInputMode("table")} className={modeTab(activeInputMode === "table")}>
+                Rows <span className="text-muted">{records.length}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveInputMode("csv_raw");
-                  setRawText(
-                    variables.join(",") +
-                      "\n" +
-                      records.map((r) => variables.map((v) => r.data[v] || "").join(",")).join("\n")
-                  );
-                }}
-                className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                  activeInputMode === "csv_raw"
-                    ? "bg-surface text-primary"
-                    : "text-muted hover:text-primary"
-                }`}
-              >
-                Raw CSV
+              <button type="button" onClick={showRawCsv} className={modeTab(activeInputMode === "csv_raw")}>
+                CSV
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveInputMode("json_raw");
-                  setRawText(JSON.stringify(records.map((r) => r.data), null, 2));
-                }}
-                className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                  activeInputMode === "json_raw"
-                    ? "bg-surface text-primary"
-                    : "text-muted hover:text-primary"
-                }`}
-              >
-                Raw JSON
+              <button type="button" onClick={showRawJson} className={modeTab(activeInputMode === "json_raw")}>
+                JSON
               </button>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {readyCount > 0 && (
-                <button
-                  type="button"
-                  onClick={handleDownloadZip}
-                  disabled={isPackagingZip}
-                  className="px-3.5 py-1.5 bg-surface border border-theme hover:border-terracotta/40 text-xs font-semibold rounded-md transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
-                  title="Download all rendered PDFs in a single clean ZIP archive"
-                >
-                  <span>
-                    {isPackagingZip
-                      ? "Packaging ZIP..."
-                      : `Download All as ZIP (${readyCount})`}
-                  </span>
+                <button type="button" onClick={handleDownloadZip} disabled={isPackagingZip} className={secondaryButton}>
+                  {!isPackagingZip && <Download className="w-3.5 h-3.5" />}
+                  <span>{isPackagingZip ? "Zipping..." : `Download zip (${readyCount})`}</span>
                   {isPackagingZip && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 </button>
               )}
-
               {isProcessingBatch && (
-                <button
-                  type="button"
-                  onClick={handleCancelBatch}
-                  className="px-3 py-1.5 border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-red-500 text-xs font-semibold rounded-md transition-colors cursor-pointer"
-                >
-                  Stop Batch
+                <button type="button" onClick={handleCancelBatch} className={`${secondaryButton} hover:text-red-600`}>
+                  Stop
                 </button>
               )}
-
               <button
                 type="button"
                 onClick={handleStartBatch}
                 disabled={isProcessingBatch || records.length === 0}
-                className="px-4 py-1.5 bg-nav-btn font-semibold text-xs rounded-md transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                className={primaryButton}
               >
                 <span>
                   {isProcessingBatch
-                    ? `Rendering ${batchProgress?.current || 0} of ${batchProgress?.total || 0}...`
-                    : `Generate ${records.length} PDFs`}
+                    ? `Rendering ${batchProgress?.current || 0} of ${batchProgress?.total || 0}`
+                    : `Generate ${records.length} ${records.length === 1 ? "PDF" : "PDFs"}`}
                 </span>
                 {isProcessingBatch && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               </button>
             </div>
           </div>
 
-          {/* raw text editor mode */}
+          {/* paste csv or json */}
           {activeInputMode !== "table" && (
-            <div className="p-4 space-y-3">
-              <div className="flex items-center justify-between text-xs text-muted">
+            <div className="p-3 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                 <span>
                   {activeInputMode === "csv_raw"
-                    ? "Paste comma-separated rows with variable names as the header line."
-                    : "Paste a JSON array of objects with keys matching template variables."}
+                    ? "Comma separated rows, with variable names on the first line."
+                    : "A JSON array of objects whose keys match the variables."}
                 </span>
-                <button
-                  type="button"
-                  onClick={handleApplyRawData}
-                  className="px-3 py-1 bg-nav-btn font-semibold text-xs rounded-md transition-colors cursor-pointer"
-                >
-                  Parse & Load Table
+                <button type="button" onClick={handleApplyRawData} className={primaryButton}>
+                  Load rows
                 </button>
               </div>
-
               <textarea
                 value={rawText}
                 onChange={(e) => setRawText(e.target.value)}
                 rows={12}
-                className="w-full font-mono text-xs p-3 bg-page border border-theme rounded-md text-primary focus:outline-none focus:border-muted transition-colors resize-y"
+                className="w-full font-mono text-xs p-3 bg-page border border-theme rounded-md text-primary focus:outline-none focus:border-muted resize-y"
                 placeholder={
                   activeInputMode === "csv_raw"
                     ? "invoice_no,customer_name,grand_total\nINV-01,Acme Corp,$120.00"
@@ -739,109 +652,69 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
             </div>
           )}
 
-          {/* tabular preview mode */}
+          {/* editable table */}
           {activeInputMode === "table" && (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
+              <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-theme bg-surface-subtle text-muted uppercase text-[10px] tracking-wider">
-                    <th className="py-2.5 px-4 w-12 font-medium">#</th>
-                    <th className="py-2.5 px-4 w-28 font-medium">Status</th>
+                  <tr className="border-b border-theme text-muted">
+                    <th className="py-2 px-3 w-10 font-medium">#</th>
+                    <th className="py-2 px-3 w-24 font-medium">Status</th>
                     {variables.map((v) => (
-                      <th key={v} className="py-2.5 px-4 font-mono font-medium lowercase">
+                      <th key={v} className="py-2 px-3 font-mono font-normal whitespace-nowrap">
                         {v}
                       </th>
                     ))}
-                    <th className="py-2.5 px-4 w-32 font-medium text-right">Actions</th>
+                    <th className="py-2 px-3 w-28" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-theme">
                   {records.map((rec, idx) => (
-                    <tr key={rec.id} className="hover:bg-surface-subtle/50 transition-colors">
-                      <td className="py-2.5 px-4 text-muted text-[11px] font-mono">{idx + 1}</td>
-                      <td className="py-2.5 px-4">
-                        {rec.status === "pending" && (
-                          <span className="text-[10px] font-medium px-2 py-0.5 rounded bg-surface-subtle border border-theme text-muted">
-                            Pending
-                          </span>
-                        )}
-                        {rec.status === "generating" && (
-                          <span className="text-[10px] font-medium px-2 py-0.5 rounded bg-terracotta/10 border border-terracotta/30 text-terracotta animate-pulse">
-                            Rendering
-                          </span>
-                        )}
-                        {rec.status === "ready" && (
-                          <span className="text-[10px] px-2 py-0.5 rounded bg-green-500/10 border border-green-500/30 text-green-600 font-semibold flex items-center gap-1 w-fit">
-                            <span>Ready</span>
-                          </span>
-                        )}
-                        {rec.status === "failed" && (
-                          <span
-                            className="text-[10px] font-medium px-2 py-0.5 rounded bg-red-500/10 border border-red-500/30 text-red-500"
-                            title={rec.error}
-                          >
-                            Failed
-                          </span>
-                        )}
+                    <tr key={rec.id} className="hover:bg-surface-subtle/60 transition-colors">
+                      <td className="py-1.5 px-3 text-muted font-mono tabular-nums">{idx + 1}</td>
+                      <td className="py-1.5 px-3 whitespace-nowrap">
+                        <span className={statusText[rec.status].color} title={rec.error}>
+                          {statusText[rec.status].label}
+                        </span>
                       </td>
 
                       {variables.map((v) => (
-                        <td key={v} className="p-1 font-mono text-[11px] text-primary">
+                        <td key={v} className="py-1 px-1.5">
                           <input
                             type="text"
                             value={rec.data[v] !== undefined ? String(rec.data[v]) : ""}
+                            disabled={isProcessingBatch}
                             onChange={(e) => {
                               const val = e.target.value;
-                              setRecords((prev) => {
-                                const next = [...prev];
-                                next[idx] = {
-                                  ...next[idx],
-                                  data: {
-                                    ...next[idx].data,
-                                    [v]: val,
-                                  },
-                                };
-                                return next;
-                              });
+                              setRecords((prev) =>
+                                prev.map((r) => (r.id === rec.id ? { ...r, data: { ...r.data, [v]: val } } : r))
+                              );
                             }}
-                            className="w-full px-2 py-1 bg-transparent hover:bg-surface-subtle focus:bg-surface border border-transparent hover:border-theme focus:border-muted rounded text-[11px] font-mono text-primary outline-none transition-colors"
+                            className="w-full min-w-28 h-7 px-1.5 bg-transparent border border-transparent hover:border-theme focus:border-muted focus:bg-surface rounded font-mono text-[11px] text-primary outline-none disabled:opacity-60"
                             placeholder="empty"
                           />
                         </td>
                       ))}
 
-                      <td className="py-2.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          {rec.pdfUrl ? (
-                            <a
-                              href={rec.pdfUrl}
-                              download={`${template.name.toLowerCase().replace(/[^a-z0-9]/g, "-")}-${rec.data.invoice_no || idx + 1}.pdf`}
-                              className="px-2.5 py-1 bg-nav-btn font-semibold text-[11px] rounded-md transition-colors flex items-center gap-1"
-                            >
-                              <span>PDF</span>
-                            </a>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                const updated = [...records];
-                                updated[idx] = { ...updated[idx], status: "generating", error: undefined };
-                                setRecords([...updated]);
-                                try {
-                                  const { blob, url } = await generateSinglePdf(updated[idx]);
-                                  updated[idx] = { ...updated[idx], status: "ready", pdfUrl: url, blob };
-                                } catch (e) {
-                                  updated[idx] = { ...updated[idx], status: "failed", error: getErrorMessage(e, "Something went wrong.") };
-                                }
-                                setRecords([...updated]);
-                              }}
-                              disabled={rec.status === "generating"}
-                              className="text-muted hover:text-primary text-[11px] font-medium transition-colors cursor-pointer"
-                            >
-                              Test PDF
-                            </button>
-                          )}
-                        </div>
+                      <td className="py-1.5 px-3 text-right whitespace-nowrap">
+                        {rec.pdfUrl ? (
+                          <a
+                            href={rec.pdfUrl}
+                            download={`${fileSlug}-${rec.data.invoice_no || idx + 1}.pdf`}
+                            className="text-primary font-medium underline underline-offset-2"
+                          >
+                            Download
+                          </a>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleRenderOne(rec.id)}
+                            disabled={rec.status === "generating" || isProcessingBatch}
+                            className="text-muted hover:text-primary font-medium cursor-pointer disabled:opacity-50"
+                          >
+                            {rec.status === "failed" ? "Retry" : "Render"}
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -849,8 +722,10 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
               </table>
             </div>
           )}
-        </div>
+        </section>
       </main>
+
+      {leaveDialog}
     </div>
   );
 }

@@ -112,10 +112,18 @@ body::-webkit-scrollbar-thumb:hover,
   background-color: var(--scrollbar-thumb-hover);
 }
 
+/* short color fades everywhere. transform and opacity are left out on purpose: motion animates those itself */
 * {
   transition-property: background-color, border-color, color, fill, stroke;
-  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  transition-duration: 150ms;
+}
+
+/* press feedback: buttons dip slightly while held, like a physical tap */
+button:not(:disabled):active,
+a.inline-flex:active,
+label:has(> input[type="file"]):active {
+  transform: scale(0.97);
 }
 
 body {
