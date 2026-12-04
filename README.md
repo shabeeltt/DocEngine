@@ -74,14 +74,6 @@ Requirements: Node 22+, a Supabase project.
 | worker | `MAX_CONCURRENT_RENDERS` | Default 5 |
 | worker | `RENDER_TIMEOUT_MS` | Default 20000 |
 
-### Worker with Docker
-
-```bash
-cd worker
-docker build -t docengine-worker .
-docker run -p 4000:4000 --env-file .env docengine-worker
-```
-
 ## Tests
 
 ```bash
