@@ -1,123 +1,163 @@
-# DocEngine
+<h1><img src="docs/logo.svg" width="32" height="32" alt="" align="top"> DocEngine</h1>
 
-Design a document template once, then turn data into PDFs. Fill a template from a spreadsheet (one PDF per row, downloaded as a zip) or from your own code through a REST API.
+Make a document template once, then fill it with data to get PDFs. Fill it from a spreadsheet (one PDF for each row, downloaded as a zip) or from your own code through an API.
 
-A personal project built to explore a full product end to end: a visual editor, auth, API keys, a rendering service and the security around it.
+This is a personal project. I built it to learn how a full product fits together: an editor, sign in, API keys, a PDF service and keeping it all safe.
 
 **Live:** [docengine-rosy.vercel.app](https://docengine-rosy.vercel.app)
 
-It runs on free hosting. The PDF worker sleeps when idle, so the first PDF after a quiet spell can take up to a minute; after that a PDF takes about 10 seconds. The console sidebar shows when the renderer is waking up.
+It runs on free hosting. The PDF service sleeps when nobody uses it, so the first PDF can take up to a minute. After that, a PDF takes about 10 seconds. The console shows when the service is waking up.
 
-## What it does
 
-- **Template editor**: build a document from sections (header with logo, info grid, item table, QR code or Code 128 barcode, notes, footer with page numbers). Drag to reorder, live preview with test data, A4 or Letter, portrait or landscape, three fonts and two colors.
-  - Undo and redo, keyboard shortcuts (press `?` to list them), and variable suggestions after typing `{{`.
-  - Item table columns, info grid fields and the logo upload are edited in the side panel.
-  - Any section can be shown only when a variable has a value.
-  - The test data tab lists variables that are missing or never used.
-- **Variables**: `{{customer_name}}` or numbered `{{1}}`. Values are HTML-escaped. Missing values stay visible in the output.
-- **Spreadsheet batch**: upload `.xlsx`, `.csv` or `.json`, or start from a sample file with the right columns. Columns are matched to variables, with manual override. Item tables use columns named `items.1.description`. Rows render three at a time, failed rows can be retried, and files are named from a pattern like `{{invoice_no}}` before downloading as a zip.
-- **REST API**: `POST /api/generate-pdf` with a `doc_live_` API key. Keys are stored as SHA-256 hashes and shown once.
-- **Console**: a sidebar (collapses to icons, a drawer on phones) with an overview of counts, a PDFs per day chart and recent activity, plus:
-  - Templates as a compact list or cards with page thumbnails, search, sort, rename in place, duplicate, and export or import as a `.json` file.
-  - API keys: create, regenerate, revoke.
-  - Generation logs with filters, saved rows per page, and a detail panel showing why a render failed.
-  - Tabs, search and filters live in the URL, so a refresh or a shared link keeps the same view.
+## What you can do
 
-## Architecture
+### Design a template
 
-```
-browser ──> Next.js app (Vercel) ──────────────> Supabase (auth, Postgres with row level security)
-                 │
-                 │  compiled HTML + shared secret
-                 ▼
-            worker (Express + Puppeteer in Docker, Render) ──> PDF
-```
+![Template editor](docs/screenshots/editor.png)
 
-- `frontend/`: Next.js 16 (App Router, TypeScript). Pages, the editor, and the `/api/generate-pdf` route. The route checks auth, loads the template, compiles it to HTML and sends the HTML to the worker.
-- `worker/`: Express + Puppeteer. Renders HTML to PDF. Kept separate so long renders do not hit serverless time limits.
+- Build a page from blocks: a header with your logo, a grid of details, a table of items, a QR code or barcode, notes and a footer with page numbers.
+- Drag blocks to change the order and see the page change as you type.
+- Put `{{customer_name}}` (or `{{1}}`, `{{2}}`) anywhere a value should go.
+- Choose A4 or Letter, portrait or landscape, one of three fonts and your own colors.
+- Show a block only when a value is filled in, for example a "Paid" note.
+- Undo and redo, keyboard shortcuts (press `?` to see them) and suggestions when you type `{{`.
 
-The template is stored as JSON sections, not raw HTML, so users cannot inject markup. The compiler in `frontend/app/utils/templateCompiler.ts` turns sections into print HTML.
+### Make many PDFs from a spreadsheet
 
-## Tech stack
+![Spreadsheet batch](docs/screenshots/batch.png)
 
-| Part | Tools |
-|---|---|
-| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 |
-| UI | lucide-react icons, motion (drag to reorder and list animations), Radix (accessible dropdowns and menus) |
-| Auth and database | Supabase (Postgres, row level security, email auth) |
-| Spreadsheets | SheetJS (xlsx, csv), JSZip for the batch download |
-| Codes | qrcode for QR, a small Code 128 encoder in `barcodeGenerator.ts` |
-| PDF worker | Node.js 22, Express 5, Puppeteer (headless Chrome), TypeScript |
-| Tests | Node's built-in test runner with tsx |
+- Upload an Excel, CSV or JSON file, or download a ready-made sample file to fill in.
+- Columns are matched to your values automatically, and you can change the match.
+- Every row becomes a PDF. Failed rows can be tried again.
+- Name the files with a pattern like `{{invoice_no}}` and download them all as one zip.
 
-## Security notes
+### Make PDFs from your code
 
-- API key requests and log writes use the Supabase service role key on the server only. Browser code cannot import it (`server-only`).
-- Row level security on every table. Users only see their own templates, keys and logs.
-- Request limits: 200,000 character body, 500 rows per table, 60 requests per minute per API key (in memory, per server instance).
-- Worker: shared secret checked in constant time, JavaScript disabled while rendering, a separate browser context per render, at most 5 renders at once, 20 second timeout, and requests to private or internal addresses blocked.
-- Known limit: the address check reads hostnames, so a public domain that resolves to a private IP is not caught.
-
-## Running locally
-
-Requirements: Node 22+, a Supabase project.
-
-1. Create the tables: run `frontend/supabase/schema.sql` in the Supabase SQL editor. On a project created before failed logs kept their error message, also run `frontend/supabase/add-log-error-message.sql` once.
-2. Copy the env files and fill them in:
-   ```bash
-   cp frontend/.env.example frontend/.env.local
-   cp worker/.env.example worker/.env
-   ```
-   Use the same `WORKER_SECRET_TOKEN` in both.
-3. Start the worker:
-   ```bash
-   cd worker
-   npm install
-   npm run dev
-   ```
-4. Start the app:
-   ```bash
-   cd frontend
-   npm install
-   npm run dev
-   ```
-5. Open http://localhost:3000, sign up and create a template.
-
-### Environment variables
-
-| App | Variable | Notes |
-|---|---|---|
-| frontend | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
-| frontend | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Publishable key, safe in the browser |
-| frontend | `SUPABASE_SERVICE_ROLE_KEY` | Secret key, server only. Needed for API keys and logs |
-| frontend | `WORKER_URL` | Where the worker runs, e.g. `http://localhost:4000` |
-| frontend | `WORKER_SECRET_TOKEN` | Shared secret, same value as the worker |
-| worker | `PORT` | Default 4000 |
-| worker | `WORKER_SECRET_TOKEN` | Shared secret |
-| worker | `MAX_CONCURRENT_RENDERS` | Default 5 |
-| worker | `RENDER_TIMEOUT_MS` | Default 20000 |
-
-## Tests
+Create an API key in the console, then send your values as JSON. You get the PDF back.
 
 ```bash
-cd frontend && npm test   # compiler, spreadsheet columns, rate limiter, undo, file names, variables, template files
-cd worker && npm test     # private address blocking
-```
-
-## API example
-
-```bash
-curl -X POST "$DOCENGINE_URL/api/generate-pdf" \
+curl -X POST "https://docengine-rosy.vercel.app/api/generate-pdf" \
   -H "Authorization: Bearer $DOCENGINE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{ "template": { "id": "your-template-id" }, "data": { "customer_name": "Acme Corp" } }' \
   --output document.pdf
 ```
 
-Full reference on the `/docs` page of the app.
+The full guide is on the [docs page](https://docengine-rosy.vercel.app/docs).
+
+### Keep track of everything
+
+![Console overview](docs/screenshots/overview.png)
+
+- An overview with counts, a chart of PDFs per day and recent activity.
+- Your templates as a list or as cards with a small picture of each page. Search, sort, rename, copy, export and import them.
+- API keys you can create, replace and turn off.
+- A log of every PDF made, with filters. Click a row to see why a PDF failed.
+
+## How it works
+
+```
+browser ──> Next.js app (Vercel) ──────────────> Supabase (sign in and database)
+                 │
+                 │  page as HTML + a shared secret
+                 ▼
+            PDF service (Express + Puppeteer in Docker, Render) ──> PDF
+```
+
+- `frontend/` is the website: pages, the editor and the `/api/generate-pdf` route. The route checks who is asking, loads the template, turns it into HTML and sends it to the PDF service.
+- `worker/` is the PDF service. It opens the HTML in a hidden Chrome browser and prints it to PDF. It runs on its own server, because making PDFs can take longer than a normal web request is allowed to.
+
+Templates are saved as a list of blocks, not as raw HTML, so nobody can slip their own code into a page.
+
+## Built with
+
+| Part | Tools |
+|---|---|
+| Website | Next.js 16, React 19, TypeScript, Tailwind CSS 4 |
+| Look and feel | lucide-react icons, motion for animations, Radix for dropdowns and menus |
+| Sign in and database | Supabase (Postgres with row level security) |
+| Spreadsheets | SheetJS for Excel and CSV, JSZip for the zip download |
+| Codes | qrcode for QR codes, a small Code 128 barcode maker |
+| PDF service | Node.js 22, Express 5, Puppeteer, Docker |
+| Tests | Node's built-in test runner with tsx |
+
+## Keeping it safe
+
+- Each user only sees their own templates, keys and logs (row level security on every table).
+- The secret database key is used on the server only. Browser code cannot load it.
+- API keys are stored as SHA-256 hashes and shown only once.
+- Limits on request size, rows per table, and 60 requests per minute per API key.
+- The PDF service checks a shared secret, turns off JavaScript while printing, keeps each PDF separate, limits how many run at once, stops slow ones, and refuses links to private or internal addresses.
+- Known gap: that address check looks at names only, so a public name that points to a private address is not caught.
+
+## Run it on your computer
+
+You need Node 22 or newer and a free Supabase project.
+
+1. In the Supabase SQL editor, run `frontend/supabase/schema.sql`. If your project is older, also run `frontend/supabase/add-log-error-message.sql` once.
+2. Copy the settings files and fill them in. Use the same `WORKER_SECRET_TOKEN` in both.
+   ```bash
+   cp frontend/.env.example frontend/.env.local
+   cp worker/.env.example worker/.env
+   ```
+3. Start the PDF service:
+   ```bash
+   cd worker
+   npm install
+   npm run dev
+   ```
+4. Start the website in a second terminal:
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+5. Open http://localhost:3000, sign up and make a template.
+
+### With Docker
+
+The PDF service also comes with a `Dockerfile`. It installs Chrome and fonts for you, so you do not need Chrome on your computer:
+
+```bash
+cd worker
+docker build -t docengine-worker .
+docker run -p 4000:4000 -e WORKER_SECRET_TOKEN=your-secret docengine-worker
+```
+
+Use it in place of step 3 above. The website does not need Docker.
+
+### Settings
+
+| Where | Name | What it is |
+|---|---|---|
+| frontend | `NEXT_PUBLIC_SUPABASE_URL` | Your Supabase project address |
+| frontend | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public Supabase key, safe in the browser |
+| frontend | `SUPABASE_SERVICE_ROLE_KEY` | Secret Supabase key, server only |
+| frontend | `WORKER_URL` | Where the PDF service runs, for example `http://localhost:4000` |
+| frontend | `WORKER_SECRET_TOKEN` | Shared secret, same as the PDF service |
+| worker | `PORT` | Default 4000 |
+| worker | `WORKER_SECRET_TOKEN` | Shared secret |
+| worker | `MAX_CONCURRENT_RENDERS` | How many PDFs at once, default 5 |
+| worker | `RENDER_TIMEOUT_MS` | Time limit for one PDF, default 20000 |
+
+## Put it online
+
+- **PDF service:** any host that runs Docker. `worker/Dockerfile` installs Chrome and fonts. On Render, create a Web Service with root directory `worker` and language Docker. Set `WORKER_SECRET_TOKEN`, and on small plans `MAX_CONCURRENT_RENDERS=2`.
+- **Website:** Vercel with root directory `frontend`, and the five frontend settings above. `WORKER_URL` is the address of the PDF service.
+- **Supabase:** under Authentication, URL Configuration, set the site address and add `https://your-site/auth/callback` to the redirect addresses.
+
+## Tests
+
+```bash
+cd frontend && npm test
+cd worker && npm test
+```
 
 ## Not built yet
 
-- Shared rate limit across server instances (would need Redis)
-- Background jobs for very large batches
+- A rate limit shared between server copies (would need Redis)
+- Background jobs for very large spreadsheets
+
+## License
+
+MIT

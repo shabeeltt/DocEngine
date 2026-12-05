@@ -1,0 +1,12 @@
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <style>
+    .line { stroke: #2A3B5F; }
+    @media (prefers-color-scheme: dark) { .line { stroke: #E8E8E6; } }
+  </style>
+  <path class="line" d="M 32 16 L 32 144" stroke-width="24" />
+  <path class="line" d="M 32 240 L 32 208 C 32 160 64 126 96 92" stroke-width="24" />
+  <path class="line" d="M 96 44 L 96 190" stroke-width="24" />
+  <path class="line" d="M 88 52 H 144 C 188 52 216 86 216 122 C 216 158 188 190 144 190 H 88" stroke-width="24" />
+  <circle cx="96" cy="190" r="24" fill="#D98F56" />
+  <circle cx="216" cy="122" r="24" fill="#D98F56" />
+</svg>

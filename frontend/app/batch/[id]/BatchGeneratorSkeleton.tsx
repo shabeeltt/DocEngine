@@ -7,7 +7,7 @@ export default function BatchGeneratorSkeleton() {
         <div className="h-8 w-24 bg-surface-subtle animate-pulse rounded-md" />
       </header>
 
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-4">
+      <main className="flex-1 w-full px-4 sm:px-6 py-5 space-y-4">
         <div className="h-24 bg-surface border border-theme rounded-lg animate-pulse" />
         <div className="h-72 bg-surface border border-theme rounded-lg animate-pulse" />
       </main>

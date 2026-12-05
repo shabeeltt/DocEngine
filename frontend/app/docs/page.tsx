@@ -119,9 +119,9 @@ export default function DocsPage() {
       </header>
 
       {/* main content grid */}
-      <div className="flex-1 w-full px-6 lg:px-12 py-10 grid grid-cols-1 lg:grid-cols-12 gap-10">
-        {/* sticky sidebar navigation */}
-        <aside className="lg:col-span-3">
+      <div className="flex-1 w-full px-6 lg:px-12 py-10 grid grid-cols-1 lg:grid-cols-[13rem_minmax(0,1fr)] gap-10">
+        {/* sticky sidebar navigation, a fixed narrow column so the docs use the rest of the width */}
+        <aside>
           <nav className="sticky top-24 space-y-1 text-xs">
             {DOC_SECTIONS.map((s) => (
               <button
@@ -141,7 +141,7 @@ export default function DocsPage() {
         </aside>
 
         {/* main doc body */}
-        <main className="lg:col-span-9 space-y-12 max-w-3xl">
+        <main className="min-w-0 space-y-12">
           <section id="overview" className="scroll-mt-24 space-y-3">
             <h1 className="text-2xl font-semibold tracking-tight text-primary">Documentation</h1>
             <p className="text-sm text-muted leading-relaxed">

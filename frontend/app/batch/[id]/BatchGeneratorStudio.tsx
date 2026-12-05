@@ -469,7 +469,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-4">
+      <main className="flex-1 w-full px-4 sm:px-6 py-5 space-y-4">
         {/* api example for the same template */}
         {activeApiView && (
           <section className="border border-theme bg-surface rounded-lg p-4 space-y-3">
