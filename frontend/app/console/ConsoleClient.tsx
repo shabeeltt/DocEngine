@@ -24,6 +24,7 @@ import Logo from "../components/Logo";
 import ShortcutHelp from "../components/ShortcutHelp";
 import SelectMenu from "../components/SelectMenu";
 import ActionMenu from "../components/ActionMenu";
+import WorkerStatus from "../components/WorkerStatus";
 import ConfirmationDialog from "../components/ConfirmationDialog";
 import CollapsibleSidebar, { SidebarEntry, SidebarLink } from "../components/CollapsibleSidebar";
 import { toggleTheme } from "../components/ThemeToggle";
@@ -182,6 +183,7 @@ export default function ConsoleClient({
           onMobileClose={closeMenu}
           footer={
             <>
+              <WorkerStatus />
               <SidebarEntry icon={BookOpen} label="API docs" href="/docs" />
               <ActionMenu
                 side="top"
@@ -255,20 +257,6 @@ export default function ConsoleClient({
               </>
             )}
 
-            {/* hidden on an empty list, the empty state has its own button */}
-            {(activeTab === "overview" || (activeTab === "templates" && initialTemplates.length > 0)) && (
-              <button type="button" onClick={() => setIsCreateTemplateOpen(true)} className={headerButton} title="New template (N)" aria-label="New template">
-                <Plus className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">New template</span>
-              </button>
-            )}
-            {activeTab === "api-keys" && initialApiKeys.length > 0 && (
-              <button type="button" onClick={() => setIsCreateKeyOpen(true)} className={headerButton}>
-                <Plus className="w-3.5 h-3.5" />
-                New API key
-              </button>
-            )}
-
             {/* search takes its own row on phones */}
             {showSearch && (
               <div className="relative w-full sm:w-56 sm:order-none order-last">
@@ -291,6 +279,20 @@ export default function ConsoleClient({
                   Ctrl F
                 </kbd>
               </div>
+            )}
+
+            {/* hidden on an empty list, the empty state has its own button */}
+            {(activeTab === "overview" || (activeTab === "templates" && initialTemplates.length > 0)) && (
+              <button type="button" onClick={() => setIsCreateTemplateOpen(true)} className={headerButton} title="New template (N)" aria-label="New template">
+                <Plus className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">New template</span>
+              </button>
+            )}
+            {activeTab === "api-keys" && initialApiKeys.length > 0 && (
+              <button type="button" onClick={() => setIsCreateKeyOpen(true)} className={headerButton}>
+                <Plus className="w-3.5 h-3.5" />
+                New API key
+              </button>
             )}
           </header>
 

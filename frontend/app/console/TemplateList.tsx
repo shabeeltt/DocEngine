@@ -398,15 +398,16 @@ export default function TemplateList({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.98 }}
               transition={{ duration: 0.18 }}
-              className="group/card border border-theme bg-surface rounded-lg overflow-hidden flex flex-col hover:border-muted/60 transition-colors"
+              className="group/card border border-theme bg-surface rounded-lg overflow-hidden flex flex-col hover:border-muted/60 transition-colors duration-300"
             >
-              {/* page preview, the top of the page peeks out and lifts a little on hover */}
+              {/* page preview, the top of the page peeks out. on hover only the backdrop softens:
+                  moving the tiny zoomed page makes its text shimmer, so it stays still */}
               <Link
                 href={`/editor/${template.id}`}
                 aria-label={`Edit ${template.name}`}
-                className="h-40 pt-5 flex justify-center items-start overflow-hidden bg-surface-subtle border-b border-theme"
+                className="h-40 pt-5 flex justify-center items-start overflow-hidden bg-surface-subtle group-hover/card:bg-surface-subtle/40 border-b border-theme transition-colors duration-300"
               >
-                <div className="transition-transform duration-200 ease-out group-hover/card:-translate-y-1.5">
+                <div>
                   <TemplateThumbnail
                     sections={template.schema_json?.sections || []}
                     data={template.sample_data || {}}

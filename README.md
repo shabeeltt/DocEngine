@@ -4,6 +4,10 @@ Design a document template once, then turn data into PDFs. Fill a template from 
 
 A personal project built to explore a full product end to end: a visual editor, auth, API keys, a rendering service and the security around it.
 
+**Live:** [docengine-rosy.vercel.app](https://docengine-rosy.vercel.app)
+
+It runs on free hosting. The PDF worker sleeps when idle, so the first PDF after a quiet spell can take up to a minute; after that a PDF takes about 10 seconds. The console sidebar shows when the renderer is waking up.
+
 ## What it does
 
 - **Template editor**: build a document from sections (header with logo, info grid, item table, QR code or Code 128 barcode, notes, footer with page numbers). Drag to reorder, live preview with test data, A4 or Letter, portrait or landscape, three fonts and two colors.
@@ -27,7 +31,7 @@ browser ──> Next.js app (Vercel) ──────────────>
                  │
                  │  compiled HTML + shared secret
                  ▼
-            worker (Express + Puppeteer, long-running server) ──> PDF
+            worker (Express + Puppeteer in Docker, Render) ──> PDF
 ```
 
 - `frontend/`: Next.js 16 (App Router, TypeScript). Pages, the editor, and the `/api/generate-pdf` route. The route checks auth, loads the template, compiles it to HTML and sends the HTML to the worker.
@@ -115,6 +119,5 @@ Full reference on the `/docs` page of the app.
 
 ## Not built yet
 
-- Hosted demo
 - Shared rate limit across server instances (would need Redis)
 - Background jobs for very large batches
