@@ -86,9 +86,10 @@ Templates are saved as a list of blocks, not as raw HTML, so nobody can slip the
 - Each user only sees their own templates, keys and logs (row level security on every table).
 - The secret database key is used on the server only. Browser code cannot load it.
 - API keys are stored as SHA-256 hashes and shown only once.
-- Limits on request size, rows per table, and 60 requests per minute per API key.
-- The PDF service checks a shared secret, turns off JavaScript while printing, keeps each PDF separate, limits how many run at once, stops slow ones, and refuses links to private or internal addresses.
-- Known gap: that address check looks at names only, so a public name that points to a private address is not caught.
+- Limits on request size, rows per table, and 60 requests per minute per API key. The count comes from the shared logs, so it holds across every server copy.
+- The PDF service checks a shared secret, turns off JavaScript while printing, keeps each PDF separate, limits how many run at once, and stops slow ones.
+- Chrome has no network of its own while printing. The PDF service downloads each image itself: https only, at most 5 MB, and only after looking up the name and refusing any private or internal address (IPv4 and IPv6). It then connects to the address it checked, so a name cannot switch to a private address in between, and every redirect is checked the same way.
+- When too many PDFs are waiting, the service answers "busy, try again" at once instead of piling up requests. The batch page waits and retries by itself.
 
 ## Run it on your computer
 
@@ -137,12 +138,15 @@ Use it in place of step 3 above. The website does not need Docker.
 | frontend | `WORKER_SECRET_TOKEN` | Shared secret, same as the PDF service |
 | worker | `PORT` | Default 4000 |
 | worker | `WORKER_SECRET_TOKEN` | Shared secret |
-| worker | `MAX_CONCURRENT_RENDERS` | How many PDFs at once, default 5 |
+| worker | `MAX_CONCURRENT_RENDERS` | How many PDFs at once, default 3 |
 | worker | `RENDER_TIMEOUT_MS` | Time limit for one PDF, default 20000 |
+| worker | `MAX_QUEUED_RENDERS` | Requests that may wait for a free slot, default 20 |
+| worker | `QUEUE_WAIT_MS` | Longest wait for a slot before answering busy, default 30000 |
+| worker | `RECYCLE_AFTER_RENDERS` | Chrome restarts after this many PDFs to free memory, default 200 |
 
 ## Put it online
 
-- **PDF service:** any host that runs Docker. `worker/Dockerfile` installs Chrome and fonts. On Render, create a Web Service with root directory `worker` and language Docker. Set `WORKER_SECRET_TOKEN`, and on small plans `MAX_CONCURRENT_RENDERS=2`.
+- **PDF service:** any host that runs Docker. `worker/Dockerfile` installs Chrome and fonts. On Render, create a Web Service with root directory `worker` and language Docker. Set `WORKER_SECRET_TOKEN`. The defaults fit Render's free plan.
 - **Website:** Vercel with root directory `frontend`, and the five frontend settings above. `WORKER_URL` is the address of the PDF service.
 - **Supabase:** under Authentication, URL Configuration, set the site address and add `https://your-site/auth/callback` to the redirect addresses.
 
@@ -153,9 +157,18 @@ cd frontend && npm test
 cd worker && npm test
 ```
 
+## Feedback and contributions
+
+Found a bug or have an idea? [Open an issue](https://github.com/shabeeltt/DocEngine/issues/new).
+For a bug, say what you did, what you expected and what happened, plus a screenshot or the template file (Export in the console) if it helps.
+
+Want to fix something yourself? Pull requests are welcome, but open an issue first so we can agree on the change.
+This is a personal project, so there is no promise that a pull request will be merged or answered quickly.
+
+Please do not report security problems in public issues. Use [private vulnerability reporting](https://github.com/shabeeltt/DocEngine/security/advisories/new) instead.
+
 ## Not built yet
 
-- A rate limit shared between server copies (would need Redis)
 - Background jobs for very large spreadsheets
 
 ## License

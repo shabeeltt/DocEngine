@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "../../utils/supabase/server";
 import BatchGeneratorStudio from "./BatchGeneratorStudio";
-import { TemplateModel } from "../../utils/templateTypes";
+import { templateRecordToModel } from "../../utils/templateRecord";
 
 interface BatchGeneratorContentProps {
   paramsPromise: Promise<{ id: string }>;
@@ -35,18 +35,7 @@ export default async function BatchGeneratorContent({
     notFound();
   }
 
-  const templateModel: TemplateModel & { id: string } = {
-    id: templateRecord.id,
-    name: templateRecord.name,
-    description: templateRecord.description || "",
-    pageSize: templateRecord.page_size || "A4",
-    orientation: templateRecord.orientation || "portrait",
-    fontFamily: templateRecord.schema_json?.fontFamily || "sans",
-    primaryColor: templateRecord.schema_json?.primaryColor || "#2A3B5F",
-    accentColor: templateRecord.schema_json?.accentColor || "#D98F56",
-    sections: templateRecord.schema_json?.sections || [],
-    sampleData: templateRecord.sample_data || {},
-  };
+  const templateModel = templateRecordToModel(templateRecord);
 
   return <BatchGeneratorStudio template={templateModel} userId={user.id} />;
 }

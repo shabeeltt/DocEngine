@@ -18,10 +18,12 @@ ENV NODE_ENV=production
 # keep chrome inside the app folder so the app user can find it
 ENV PUPPETEER_CACHE_DIR=/app/.cache/puppeteer
 
-# fonts for the pdfs: liberation matches arial, times and courier, dejavu covers most other characters.
+# fonts for the pdfs: liberation matches arial, times and courier, dejavu covers most other characters,
+# noto core adds indian scripts (devanagari, malayalam, bengali, telugu, kannada and more).
+# lohit tamil is added because chrome falls back to noto's tamil supplement font, which has no normal letters.
 # unzip is needed to unpack the chrome download
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends fonts-liberation fonts-dejavu-core ca-certificates unzip \
+  && apt-get install -y --no-install-recommends fonts-liberation fonts-dejavu-core fonts-noto-core fonts-lohit-taml ca-certificates unzip \
   && rm -rf /var/lib/apt/lists/*
 
 # installs production packages, then the chrome that matches puppeteer and the libraries it needs.

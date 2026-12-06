@@ -14,6 +14,15 @@ html {
   scrollbar-gutter: stable;
 }
 
+/* full screen tools (the design editor): the page itself never scrolls, each panel scrolls on its own.
+   no room is kept for a page scrollbar, and nothing can nudge the whole screen sideways */
+html.full-screen-tool,
+html.full-screen-tool body {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+  overscroll-behavior: none;
+}
+
 :root {
   color-scheme: light;
   --bg-page: #F1F1F0;

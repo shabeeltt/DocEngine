@@ -83,3 +83,6 @@ create policy "users can view their own generation logs"
     using (auth.uid() = user_id);
 
 -- no insert policy: only the server (service role key) writes generation logs
+
+-- fast per user, newest first lookups: the shared rate limit and the logs page
+create index if not exists generation_logs_user_time on public.generation_logs (user_id, created_at desc);

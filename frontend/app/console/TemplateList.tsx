@@ -8,7 +8,7 @@ import { Copy, CopyPlus, Check, Download, FileText, MoreHorizontal, Pencil, Sear
 import TemplateThumbnail from "../components/TemplateThumbnail";
 import ActionMenu from "../components/ActionMenu";
 import { showToast } from "../components/Toaster";
-import { TemplateSection } from "../utils/templateTypes";
+import { templatePartCount, templateRecordToModel, templateVariableNames } from "../utils/templateRecord";
 import { templateToFile, templateFileName } from "../utils/templateFile";
 import EmptyState from "../components/EmptyState";
 import LocalDate from "../components/LocalDate";
@@ -23,7 +23,7 @@ export interface TemplateRow {
   description: string | null;
   page_size: string;
   orientation: string;
-  schema_json: { sections?: TemplateSection[]; primaryColor?: string; accentColor?: string; fontFamily?: "sans" | "serif" | "mono" };
+  schema_json: Record<string, unknown> | null;
   sample_data: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
@@ -104,17 +104,7 @@ export default function TemplateList({
 
   // download the template as a .json file, which can be imported again from the create dialog
   const handleExport = (template: TemplateRow) => {
-    const text = templateToFile({
-      name: template.name,
-      description: template.description || "",
-      pageSize: template.page_size === "Letter" ? "Letter" : "A4",
-      orientation: template.orientation === "landscape" ? "landscape" : "portrait",
-      fontFamily: template.schema_json?.fontFamily,
-      primaryColor: template.schema_json?.primaryColor,
-      accentColor: template.schema_json?.accentColor,
-      sections: template.schema_json?.sections || [],
-      sampleData: template.sample_data || {},
-    });
+    const text = templateToFile(templateRecordToModel(template));
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
     link.download = templateFileName(template.name);
@@ -182,14 +172,9 @@ export default function TemplateList({
     }
   };
 
-  // helper to extract variable tokens from sections
-  const extractVariables = (sections?: unknown[]): string[] => {
-    if (!sections || !Array.isArray(sections)) return [];
-    const text = JSON.stringify(sections);
-    const matches = text.match(/\{\{([a-zA-Z0-9_-]+)\}\}/g);
-    if (!matches) return [];
-    return Array.from(new Set(matches));
-  };
+  // variable names shown as {{name}}, for flow and free design templates alike
+  const variablesOf = (template: TemplateRow): string[] =>
+    templateVariableNames(templateRecordToModel(template)).map((name) => `{{${name}}}`);
 
   if (templates.length === 0) {
     return (
@@ -289,7 +274,7 @@ export default function TemplateList({
                   <th className="py-2 px-4 font-medium">Name</th>
                   <th className="py-2 px-4 font-medium hidden md:table-cell">Template id</th>
                   <th className="py-2 px-4 font-medium hidden lg:table-cell">Paper</th>
-                  <th className="py-2 px-4 font-medium hidden xl:table-cell text-right">Sections</th>
+                  <th className="py-2 px-4 font-medium hidden xl:table-cell text-right" title="Sections, or elements in a free design">Parts</th>
                   <th className="py-2 px-4 font-medium hidden xl:table-cell text-right">Variables</th>
                   <th className="py-2 px-4 font-medium hidden sm:table-cell">Last edited</th>
                   <th className="py-2 px-4 font-medium text-right">
@@ -299,7 +284,7 @@ export default function TemplateList({
               </thead>
               <tbody>
                 {filteredTemplates.map((template) => {
-                  const vars = extractVariables(template.schema_json?.sections);
+                  const vars = variablesOf(template);
                   return (
                     // rows only fade in, so the table never changes size while animating
                     <motion.tr
@@ -317,7 +302,7 @@ export default function TemplateList({
                         {template.page_size} · {template.orientation === "landscape" ? "Landscape" : "Portrait"}
                       </td>
                       <td className="py-1.5 px-4 hidden xl:table-cell text-muted text-right tabular-nums">
-                        {template.schema_json?.sections?.length || 0}
+                        {templatePartCount(templateRecordToModel(template)).count}
                       </td>
                       <td
                         className="py-1.5 px-4 hidden xl:table-cell text-muted text-right tabular-nums"
@@ -386,8 +371,9 @@ export default function TemplateList({
       <div className="relative grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4">
         <AnimatePresence initial={false} mode="popLayout">
         {filteredTemplates.map((template) => {
-          const vars = extractVariables(template.schema_json?.sections);
-          const sectionsCount = template.schema_json?.sections?.length || 0;
+          const model = templateRecordToModel(template);
+          const vars = templateVariableNames(model).map((name) => `{{${name}}}`);
+          const parts = templatePartCount(model);
 
           return (
             // cards fade in, fade out and slide into their new spot when the list changes
@@ -408,14 +394,7 @@ export default function TemplateList({
                 className="h-40 pt-5 flex justify-center items-start overflow-hidden bg-surface-subtle group-hover/card:bg-surface-subtle/40 border-b border-theme transition-colors duration-300"
               >
                 <div>
-                  <TemplateThumbnail
-                    sections={template.schema_json?.sections || []}
-                    data={template.sample_data || {}}
-                    primaryColor={template.schema_json?.primaryColor || "#2A3B5F"}
-                    accentColor={template.schema_json?.accentColor || "#D98F56"}
-                    landscape={template.orientation === "landscape"}
-                    width={template.orientation === "landscape" ? 196 : 136}
-                  />
+                  <TemplateThumbnail template={model} width={template.orientation === "landscape" ? 196 : 136} />
                 </div>
               </Link>
 
@@ -443,8 +422,7 @@ export default function TemplateList({
                 </div>
 
                 <div className="mt-1 text-[11px] text-muted truncate">
-                  {template.page_size} · {template.orientation === "landscape" ? "Landscape" : "Portrait"} · {sectionsCount}{" "}
-                  {sectionsCount === 1 ? "section" : "sections"} · Edited{" "}
+                  {template.page_size} · {template.orientation === "landscape" ? "Landscape" : "Portrait"} · {parts.count} {parts.noun} · Edited{" "}
                   <LocalDate value={template.updated_at} options={{ month: "short", day: "numeric" }} />
                 </div>
 

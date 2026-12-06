@@ -313,9 +313,10 @@ Package {{1}} shipped to {{2}}`}
                     ["400", "Invalid JSON, or no template given."],
                     ["401", "Missing or invalid API key."],
                     ["404", "Template not found for this key's account."],
-                    ["413", "Body over 200,000 characters, or a table with more than 500 rows."],
-                    ["429", "More than 60 requests in a minute for this key."],
-                    ["502 / 503", "The rendering worker failed or is not reachable. Safe to retry."],
+                    ["413", "Body over 500,000 characters, or a table with more than 500 rows."],
+                    ["429", "More than 60 PDFs in a minute for this account's keys. Wait for the Retry-After seconds."],
+                    ["502", "The rendering worker failed on this document."],
+                    ["503", "The rendering worker is busy or not reachable. Safe to retry after the Retry-After seconds."],
                   ].map(([code, text]) => (
                     <tr key={code}>
                       <td className="py-2.5 pr-4 font-mono text-primary w-24 align-top">{code}</td>

@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { templateToFile, parseTemplateFile, templateFileName } from "../app/utils/templateFile";
-import { DEFAULT_INVOICE_TEMPLATE } from "../app/utils/templateTypes";
+import { DEFAULT_INVOICE_TEMPLATE, type TemplateModel } from "../app/utils/templateTypes";
+import { createCanvasElement, type CanvasElement } from "../app/utils/canvasTypes";
 import { compileTemplateToHtml, extractTemplateVariables, isSectionShown } from "../app/utils/templateCompiler";
 
 test("a template survives export and import", () => {
@@ -40,4 +41,33 @@ test("show only when hides a section with an empty value", async () => {
   const template = { ...DEFAULT_INVOICE_TEMPLATE, sections: [section] };
   assert.ok(!(await compileTemplateToHtml(template, {})).includes("PAID"));
   assert.ok((await compileTemplateToHtml(template, { paid: "yes" })).includes("PAID"));
+});
+
+test("a free design survives export and import", () => {
+  const design: TemplateModel = {
+    name: "Badge",
+    pageSize: "A4",
+    orientation: "landscape",
+    layout: "canvas",
+    background: "#FAF7F0",
+    elements: [{ ...createCanvasElement("text", "t1"), content: "Hi {{name}}" } as CanvasElement],
+    sections: [],
+    sampleData: { name: "Asha" },
+  };
+  const back = parseTemplateFile(templateToFile(design));
+  assert.equal(back.layout, "canvas");
+  assert.equal(back.background, "#FAF7F0");
+  assert.deepEqual(back.elements, design.elements);
+  assert.deepEqual(back.sampleData, { name: "Asha" });
+});
+
+test("a free design file with unsafe values is cleaned on import", () => {
+  const text = JSON.stringify({
+    layout: "canvas",
+    name: "x",
+    elements: [{ type: "script", id: "a" }, { type: "text", id: "b", content: "ok", style: { color: "red;}" } }],
+  });
+  const back = parseTemplateFile(text);
+  assert.equal(back.elements?.length, 1);
+  assert.equal(back.elements?.[0].type === "text" && back.elements[0].style.color, "#2A3B5F");
 });

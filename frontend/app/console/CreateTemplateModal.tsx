@@ -12,6 +12,8 @@ import {
 } from "../utils/templateTypes";
 import { getErrorMessage } from "../utils/errorHelpers";
 import { parseTemplateFile } from "../utils/templateFile";
+import { templateModelToSchemaJson } from "../utils/templateRecord";
+import { BLANK_CANVAS_TEMPLATE, CANVAS_CERTIFICATE_TEMPLATE } from "../utils/canvasStarterDesigns";
 
 interface CreateTemplateModalProps {
   isOpen: boolean;
@@ -36,7 +38,15 @@ const PRESETS = {
   certificate: { label: "Certificate", text: "Landscape, with a verify QR", template: CERTIFICATE_TEMPLATE },
   packing_slip: { label: "Packing slip", text: "Items and a tracking barcode", template: PACKING_SLIP_TEMPLATE },
   blank: { label: "Blank", text: "Just a header", template: BLANK_TEMPLATE },
+  design_blank: { label: "Blank page", text: "Place anything anywhere", template: BLANK_CANVAS_TEMPLATE },
+  design_certificate: { label: "Certificate design", text: "Frames, name and a verify QR", template: CANVAS_CERTIFICATE_TEMPLATE },
 };
+
+// documents grow with their content, free designs are one page with elements placed by hand
+const PRESET_GROUPS: { title: string; hint: string; keys: (keyof typeof PRESETS)[] }[] = [
+  { title: "Document", hint: "sections stacked down the page, tables can grow", keys: ["invoice", "certificate", "packing_slip", "blank"] },
+  { title: "Free design", hint: "one page, place and style each element", keys: ["design_blank", "design_certificate"] },
+];
 
 type PresetKey = keyof typeof PRESETS;
 
@@ -125,12 +135,7 @@ export default function CreateTemplateModal({
           description: templateData.description || "",
           page_size: pageSize,
           orientation: templateData.orientation,
-          schema_json: {
-            sections: templateData.sections,
-            primaryColor: templateData.primaryColor,
-            accentColor: templateData.accentColor,
-            fontFamily: templateData.fontFamily || "sans",
-          },
+          schema_json: templateModelToSchemaJson(templateData),
           sample_data: templateData.sampleData,
         })
         .select()
@@ -203,7 +208,10 @@ export default function CreateTemplateModal({
                 <div className="min-w-0">
                   <div className="font-medium text-primary truncate">{imported.fileName}</div>
                   <div className="text-[11px] text-muted mt-0.5">
-                    {imported.template.sections.length} sections from an exported file
+                    {imported.template.layout === "canvas"
+                      ? `Free design, ${imported.template.elements?.length || 0} elements`
+                      : `${imported.template.sections.length} sections`}{" "}
+                    from an exported file
                   </div>
                 </div>
                 <button
@@ -216,19 +224,28 @@ export default function CreateTemplateModal({
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                {(Object.keys(PRESETS) as PresetKey[]).map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setPreset(key)}
-                    className={`p-3 text-left border rounded-md transition-colors cursor-pointer ${
-                      preset === key ? "border-muted bg-surface-subtle" : "border-theme bg-surface hover:bg-surface-subtle"
-                    }`}
-                  >
-                    <div className="font-medium text-primary">{PRESETS[key].label}</div>
-                    <div className="text-[11px] text-muted mt-0.5">{PRESETS[key].text}</div>
-                  </button>
+              <div className="space-y-3">
+                {PRESET_GROUPS.map((group) => (
+                  <div key={group.title}>
+                    <div className="mb-1.5 text-[11px] text-muted">
+                      <span className="font-medium text-primary">{group.title}</span> · {group.hint}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      {group.keys.map((key) => (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => setPreset(key)}
+                          className={`p-3 text-left border rounded-md transition-colors cursor-pointer ${
+                            preset === key ? "border-muted bg-surface-subtle" : "border-theme bg-surface hover:bg-surface-subtle"
+                          }`}
+                        >
+                          <div className="font-medium text-primary">{PRESETS[key].label}</div>
+                          <div className="text-[11px] text-muted mt-0.5">{PRESETS[key].text}</div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
             )}

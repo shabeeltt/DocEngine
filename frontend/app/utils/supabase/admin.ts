@@ -121,3 +121,31 @@ export async function recordGenerationLog(params: {
     console.error("failed to record generation log:", err);
   }
 }
+
+// how many pdfs a user made in the last minute, counted from the shared logs, so the limit holds
+// across every server copy. returns null when it cannot be counted, and the caller lets the request through.
+export async function countRecentGenerations(
+  userId: string,
+  sources: Array<"api" | "excel_batch" | "preview">,
+  windowMs = 60_000
+): Promise<number | null> {
+  const admin = getAdminClient();
+  if (!admin) return null;
+  // never throws: the caller may return early without waiting for this
+  try {
+    const { count, error } = await admin
+      .from("generation_logs")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .in("source", sources)
+      .gte("created_at", new Date(Date.now() - windowMs).toISOString());
+    if (error) {
+      console.error("could not count recent generations:", error.message);
+      return null;
+    }
+    return count ?? 0;
+  } catch (err) {
+    console.error("could not count recent generations:", err);
+    return null;
+  }
+}

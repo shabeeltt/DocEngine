@@ -1,18 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
 import { compileTemplateToHtml, wantsPageNumbers } from "../../utils/templateCompiler";
+import { compileCanvasToHtml } from "../../utils/canvasCompiler";
+import { templateRecordToModel } from "../../utils/templateRecord";
 import { TemplateModel, TemplateData } from "../../utils/templateTypes";
 import { hashApiKey } from "../../utils/apiKeyHelpers";
 import { createClient } from "../../utils/supabase/server";
-import { validateApiKeyRecord, getTemplateForUser, recordGenerationLog } from "../../utils/supabase/admin";
+import {
+  validateApiKeyRecord,
+  getTemplateForUser,
+  recordGenerationLog,
+  countRecentGenerations,
+} from "../../utils/supabase/admin";
 import { checkRateLimit } from "../../utils/rateLimiter";
 
 // request size limits
-const MAX_BODY_SIZE = 200_000;
+// room for a free design with a few uploaded images
+const MAX_BODY_SIZE = 500_000;
 const MAX_TABLE_ROWS = 500;
 
 // requests per minute. the app gets more room because a spreadsheet batch sends one request per row
 const API_KEY_LIMIT = 60;
 const SESSION_LIMIT = 300;
+
+const WORKER_TIMEOUT_MS = 55_000;
+// seconds vercel lets this route run: room for a sleeping worker to wake up
+export const maxDuration = 60;
 
 // returns true if any array in the data has more rows than allowed
 function hasTooManyRows(data: TemplateData): boolean {
@@ -77,14 +89,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 4. per-user rate limit
+    // 4. per-user rate limit. a quick count on this server copy first, then the shared count
+    // from the logs, so several server copies cannot each allow the full limit
     const limit = logSource === "api" ? API_KEY_LIMIT : SESSION_LIMIT;
-    if (!checkRateLimit(`${logSource === "api" ? "key" : "session"}:${authenticatedUserId}`, limit)) {
-      return NextResponse.json(
+    const tooMany = () =>
+      NextResponse.json(
         { error: "Too many requests", details: `Limit is ${limit} requests per minute.` },
-        { status: 429 }
+        { status: 429, headers: { "Retry-After": "10" } }
       );
+    if (!checkRateLimit(`${logSource === "api" ? "key" : "session"}:${authenticatedUserId}`, limit)) {
+      return tooMany();
     }
+    // started now and checked before compiling, so it runs alongside reading the body and template
+    const recentCount = countRecentGenerations(
+      authenticatedUserId,
+      logSource === "api" ? ["api"] : ["preview", "excel_batch"]
+    );
 
     // 5. read body with a size limit
     const rawBody = await req.text();
@@ -142,16 +162,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      template = {
-        name: tplRecord.name,
-        pageSize: tplRecord.page_size || "A4",
-        orientation: tplRecord.orientation || "portrait",
-        fontFamily: tplRecord.schema_json?.fontFamily || "sans",
-        primaryColor: tplRecord.schema_json?.primaryColor || "#2A3B5F",
-        accentColor: tplRecord.schema_json?.accentColor || "#D98F56",
-        sections: tplRecord.schema_json?.sections || [],
-        sampleData: tplRecord.sample_data || {},
-      };
+      template = templateRecordToModel(tplRecord);
     } else if (template.id) {
       // inline template from the editor or batch page: only log the id if this user owns it
       const { data: owned } = await getTemplateForUser(template.id, authenticatedUserId);
@@ -165,8 +176,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // compile structured sections to print-ready html with qr code
-    const htmlContent = await compileTemplateToHtml(template as TemplateModel, data || {});
+    const recent = await recentCount;
+    if (recent !== null && recent >= limit) {
+      return tooMany();
+    }
+
+    // compile to print-ready html: free designs place elements on one page, flow templates stack sections
+    const htmlContent =
+      template.layout === "canvas"
+        ? await compileCanvasToHtml(template as TemplateModel, data || {})
+        : await compileTemplateToHtml(template as TemplateModel, data || {});
 
     // worker communication (server-only worker url and secret token)
     const workerUrl = process.env.WORKER_URL || "http://localhost:4000";
@@ -196,7 +215,18 @@ export async function POST(req: NextRequest) {
           orientation: template.orientation || "portrait",
           showPageNumbers: wantsPageNumbers(template as TemplateModel),
         }),
+        // a free worker can take close to a minute to wake up; past that, give up instead of hanging
+        signal: AbortSignal.timeout(WORKER_TIMEOUT_MS),
       });
+
+      // the worker is busy: tell the caller to try again shortly. not logged, nothing was made
+      if (workerResponse.status === 503) {
+        await workerResponse.body?.cancel();
+        return NextResponse.json(
+          { error: "PDF service is busy", details: "Try again in a few seconds." },
+          { status: 503, headers: { "Retry-After": workerResponse.headers.get("retry-after") || "5" } }
+        );
+      }
 
       if (!workerResponse.ok) {
         const errorText = await workerResponse.text();
@@ -240,7 +270,10 @@ export async function POST(req: NextRequest) {
         source: logSource,
         status: "failed",
         durationMs: Date.now() - startTime,
-        errorMessage: "Could not reach the PDF worker.",
+        errorMessage:
+          workerErr instanceof DOMException && workerErr.name === "TimeoutError"
+            ? "The PDF worker did not answer in time."
+            : "Could not reach the PDF worker.",
       });
       return NextResponse.json(
         {

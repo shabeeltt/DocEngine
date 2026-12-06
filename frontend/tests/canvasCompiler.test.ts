@@ -130,3 +130,12 @@ test("variables are found in text, images, codes and show when", () => {
 test("react styles use camel case names", () => {
   assert.deepEqual(toReactStyle({ "font-size": "12pt", "-webkit-line-clamp": "2" }), { fontSize: "12pt", WebkitLineClamp: "2" });
 });
+
+test("the starter certificate is clean and uses four variables", async () => {
+  const { CANVAS_CERTIFICATE_TEMPLATE } = await import("../app/utils/canvasStarterDesigns");
+  const { sanitizeCanvasElements } = await import("../app/utils/canvasSanitizer");
+  assert.deepEqual(sanitizeCanvasElements(CANVAS_CERTIFICATE_TEMPLATE.elements), CANVAS_CERTIFICATE_TEMPLATE.elements);
+  assert.deepEqual(extractCanvasVariables(CANVAS_CERTIFICATE_TEMPLATE.elements).sort(), ["certificate_id", "course_name", "issue_date", "recipient_name"]);
+  const html = await compileCanvasToHtml(CANVAS_CERTIFICATE_TEMPLATE, CANVAS_CERTIFICATE_TEMPLATE.sampleData);
+  assert.match(html, /Asha Kumar/);
+});

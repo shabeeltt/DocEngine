@@ -3,7 +3,7 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import Link from "next/link";
 import { TemplateModel } from "../../utils/templateTypes";
-import { extractTemplateVariables } from "../../utils/templateCompiler";
+import { templateVariableNames } from "../../utils/templateRecord";
 import CodeSnippetBlock from "../../components/CodeSnippetBlock";
 import {
   parseSpreadsheetFile,
@@ -45,8 +45,8 @@ interface BatchRecord {
 
 export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioProps) {
   const variables = useMemo(() => {
-    return extractTemplateVariables(template.sections);
-  }, [template.sections]);
+    return templateVariableNames(template);
+  }, [template]);
 
   // initial sample data generator dynamically adapted to detected template variables
   const initialSampleRows: BatchRecord[] = useMemo(() => {
@@ -264,15 +264,27 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
       } catch {}
     }
 
-    const response = await fetch("/api/generate-pdf", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        template,
-        data: record.data,
-        source: "excel_batch",
-      }),
-    });
+    const send = () =>
+      fetch("/api/generate-pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          template,
+          data: record.data,
+          source: "excel_batch",
+        }),
+      });
+
+    // "busy" (503) and "too many requests" (429) are temporary: wait as asked, or longer each time, and try again
+    let response = await send();
+    for (let attempt = 1; attempt <= 4 && (response.status === 503 || response.status === 429); attempt++) {
+      if (cancelBatchRef.current) break;
+      const askedSeconds = Number(response.headers.get("retry-after"));
+      const waitMs = Math.min(30_000, (askedSeconds > 0 ? askedSeconds * 1000 : 2000) * attempt);
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+      if (cancelBatchRef.current) break;
+      response = await send();
+    }
 
     if (!response.ok) {
       const err = await response.json().catch(() => ({}));
