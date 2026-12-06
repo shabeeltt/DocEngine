@@ -1,5 +1,7 @@
 // core structured template types for docengine
 
+import type { CanvasElement } from "./canvasTypes";
+
 // variable values for a template: plain strings/numbers or arrays of rows for tables
 export type TemplateData = Record<string, unknown>;
 
@@ -92,7 +94,14 @@ export interface TemplateModel {
   accentColor?: string;
   sections: TemplateSection[];
   sampleData: TemplateData;
+  // "flow" (blocks stacked down the page) when missing, so older templates keep working.
+  // "canvas" uses elements and background instead of sections.
+  layout?: TemplateLayout;
+  elements?: CanvasElement[];
+  background?: string;
 }
+
+export type TemplateLayout = "flow" | "canvas";
 
 // names shown in the editor for each section type
 export const SECTION_LABELS: Record<SectionType, string> = {

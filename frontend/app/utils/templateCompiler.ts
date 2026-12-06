@@ -60,7 +60,12 @@ export function extractTemplateVariables(sections?: unknown[]): string[] {
 // false when a section has a "show only when" variable and that value is empty
 export function isSectionShown(section: TemplateSection, data: TemplateData): boolean {
   if (!section.showWhen) return true;
-  const value = data[section.showWhen];
+  return isVariableFilled(data, section.showWhen);
+}
+
+// true when a value counts as filled in: not empty, and not false, "no" or 0
+export function isVariableFilled(data: TemplateData, name: string): boolean {
+  const value = data[name];
   if (value === undefined || value === null || value === false) return false;
   if (Array.isArray(value)) return value.length > 0;
   const text = String(value).trim().toLowerCase();
