@@ -494,11 +494,11 @@ export default function CanvasStage({
           )
         )}
 
-        {hovered && <div className="absolute outline outline-1 outline-[#D98F56]/70" style={overlayBox(hovered, hovered.rotation)} />}
+        {hovered && <div className="absolute outline-1 outline-[#D98F56]/70" style={overlayBox(hovered, hovered.rotation)} />}
         {outlined && (
           <div
             data-list-outline
-            className="absolute outline outline-2 outline-[#D98F56] bg-[#D98F56]/15"
+            className="absolute outline-2 outline-[#D98F56] bg-[#D98F56]/15"
             style={overlayBox(outlined, outlined.rotation)}
           />
         )}
@@ -507,7 +507,7 @@ export default function CanvasStage({
         {single && (
           <div
             data-selection-box
-            className={`absolute outline outline-1 outline-[#D98F56] ${single.locked || draft?.kind === "marquee" ? "" : "pointer-events-auto cursor-move"}`}
+            className={`absolute outline-1 outline-[#D98F56] ${single.locked || draft?.kind === "marquee" ? "" : "pointer-events-auto cursor-move"}`}
             style={overlayBox(single, single.rotation)}
           >
             {!single.locked &&
@@ -528,11 +528,11 @@ export default function CanvasStage({
         {groupBox && (
           <>
             {highlighted.map((element) => (
-              <div key={element.id} className="absolute outline outline-1 outline-[#D98F56]/60" style={overlayBox(element, element.rotation)} />
+              <div key={element.id} className="absolute outline-1 outline-[#D98F56]/60" style={overlayBox(element, element.rotation)} />
             ))}
             <div
               data-selection-box
-              className={`absolute outline outline-1 outline-dashed outline-[#D98F56] ${draft?.kind === "marquee" ? "" : "pointer-events-auto cursor-move"}`}
+              className={`absolute outline-1 outline-dashed outline-[#D98F56] ${draft?.kind === "marquee" ? "" : "pointer-events-auto cursor-move"}`}
               style={overlayBox(groupBox)}
             >
               {draft?.kind === "move" && sizeLabel(groupBox)}
