@@ -84,9 +84,12 @@ async function renderElement(element: CanvasElement, data: TemplateData): Promis
       return elementHtml(`<div style="${styleAttribute(lineStyle(element))}"></div>`, element);
     case "qr_code": {
       const size = Math.min(element.width, element.height);
+      const value = interpolateRawText(element.value, data);
+      // an empty value draws no code, so a pdf never carries a made-up code that scans as something real
+      if (value.trim() === "") return "";
       let src = "";
       try {
-        src = await canvasQrDataUrl(interpolateRawText(element.value, data), element.color, element.background, size);
+        src = await canvasQrDataUrl(value, element.color, element.background, size);
       } catch (e) {
         console.error("failed to generate qr code:", e);
       }
@@ -94,7 +97,9 @@ async function renderElement(element: CanvasElement, data: TemplateData): Promis
       return elementHtml(`<img src="${src}" alt="" style="${styleAttribute(pictureStyle("contain"))}" />`, element);
     }
     case "barcode": {
-      const src = canvasBarcodeDataUrl(interpolateRawText(element.value, data), element.color);
+      const value = interpolateRawText(element.value, data);
+      if (value.trim() === "") return "";
+      const src = canvasBarcodeDataUrl(value, element.color);
       return elementHtml(`<img src="${escapeHtml(src)}" alt="" style="${styleAttribute(pictureStyle("fill"))}" />`, element);
     }
   }

@@ -309,8 +309,8 @@ Package {{1}} shipped to {{2}}`}
               <table className="w-full text-left">
                 <tbody className="divide-y divide-theme">
                   {[
-                    ["200", "The PDF file (application/pdf)."],
-                    ["400", "Invalid JSON, or no template given."],
+                    ["200", "The PDF file (application/pdf). If the data leaves out a variable the template uses, an X-Missing-Variables header lists them; those spots print as {{name}}."],
+                    ["400", "Invalid JSON, no template given, or data that is not an object of named values."],
                     ["401", "Missing or invalid API key."],
                     ["404", "Template not found for this key's account."],
                     ["413", "Body over 500,000 characters, or a table with more than 500 rows."],

@@ -12,8 +12,11 @@ import {
   groupTableColumns,
   downloadBatchZipArchive,
   createColumnVariableMapping,
+  prepareUploadedRows,
 } from "../../utils/SpreadsheetFileParser";
-import { ArrowLeft, Download, Loader2, Upload } from "lucide-react";
+import { checkBatchRows, isEmptyValue, templateDataNeeds } from "../../utils/batchDataChecks";
+import { valueText } from "../../utils/templateCompiler";
+import { AlertTriangle, ArrowLeft, Download, Loader2, Upload } from "lucide-react";
 import { getErrorMessage } from "../../utils/errorHelpers";
 import { buildFileName, defaultFileNamePattern, makeFileNamesUnique } from "../../utils/fileNames";
 import { isModifier } from "../../utils/keyboard";
@@ -41,6 +44,11 @@ interface BatchRecord {
   error?: string;
   pdfUrl?: string;
   blob?: Blob;
+}
+
+// " (2 empty rows skipped)" after an import, or nothing
+function blankNote(count: number): string {
+  return count > 0 ? ` (${count} empty ${count === 1 ? "row" : "rows"} skipped)` : "";
 }
 
 export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioProps) {
@@ -185,25 +193,26 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
         }
 
         setUploadNotice(
-          `Loaded ${result.rows.length} rows from CSV/TSV text. ${mappedCount} of ${variables.length} variables mapped.`
+          `Loaded ${result.rows.length} rows from CSV/TSV text${blankNote(result.blankRows)}. ${mappedCount} of ${variables.length} variables mapped.`
         );
       } else if (activeInputMode === "json_raw") {
-        const parsed = JSON.parse(rawText);
-        if (!Array.isArray(parsed) || parsed.length === 0) {
-          throw new Error("JSON must be a non-empty array of objects.");
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(rawText);
+        } catch {
+          throw new Error("The JSON could not be read. Check for a missing comma or quote.");
         }
-        const headers = Array.from(
-          new Set(parsed.flatMap((item) => (typeof item === "object" && item !== null ? Object.keys(item) : [])))
-        );
-        setRawUploadedRows(parsed);
-        setUploadedHeaders(headers);
+        const result = prepareUploadedRows(parsed);
+        setRawUploadedRows(result.rows);
+        setUploadedHeaders(result.headers);
 
-        const mapping = createColumnVariableMapping(headers, variables);
+        const mapping = createColumnVariableMapping(result.headers, variables);
         setColumnMapping(mapping);
 
-        const newRecords = applyMapping(parsed, mapping);
+        const newRecords = applyMapping(result.rows, mapping);
         setRecords(newRecords);
-        setUploadNotice(`Loaded ${parsed.length} records from raw JSON.`);
+        if (Object.keys(mapping).length < variables.length) setIsMappingOpen(true);
+        setUploadNotice(`Loaded ${result.rows.length} rows from JSON${blankNote(result.blankRows)}.`);
       }
       setActiveInputMode("table");
     } catch (err) {
@@ -245,7 +254,7 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
       }
 
       setUploadNotice(
-        `Imported ${result.rows.length} rows from "${file.name}". ${mappedCount} of ${variables.length} variables automatically mapped.`
+        `Imported ${result.rows.length} rows from "${file.name}"${blankNote(result.blankRows)}. ${mappedCount} of ${variables.length} variables automatically mapped.`
       );
     } catch (err) {
       console.error("spreadsheet import error:", err);
@@ -376,6 +385,23 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
   );
 
   const mappedCount = variables.filter((v) => Boolean(columnMapping[v])).length;
+
+  // problems found in the rows before rendering: missing columns, empty values, codes that will not work
+  const dataNeeds = useMemo(() => templateDataNeeds(template), [template]);
+  const batchChecks = useMemo(
+    () =>
+      checkBatchRows({
+        variables,
+        needs: dataNeeds,
+        rows: records.map((r) => r.data),
+        upload: rawUploadedRows ? { headers: uploadedHeaders, mapping: columnMapping } : null,
+        fileNamePattern,
+      }),
+    [variables, dataNeeds, records, rawUploadedRows, uploadedHeaders, columnMapping, fileNamePattern]
+  );
+  const batchWarnings = batchChecks.filter((c) => c.level === "warning");
+  const batchNotes = batchChecks.filter((c) => c.level === "note");
+  const optionalVariables = new Set(dataNeeds.optional);
   const failedCount = records.filter((r) => r.status === "failed").length;
 
   // shortcuts: ctrl+u uploads, ctrl+enter generates. re-added each render to see the latest state.
@@ -614,6 +640,33 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
           </section>
         )}
 
+        {/* checks on the data before rendering */}
+        {batchChecks.length > 0 && (
+          <section className="border border-theme bg-surface rounded-lg px-4 py-3">
+            <h2 className="text-sm font-semibold text-primary flex items-center gap-1.5">
+              {batchWarnings.length > 0 && <AlertTriangle className="w-3.5 h-3.5 text-terracotta" />}
+              {batchWarnings.length > 0
+                ? `Check before generating: ${batchWarnings.length} ${batchWarnings.length === 1 ? "problem" : "problems"}`
+                : "Notes on this batch"}
+            </h2>
+            <ul className="mt-2 space-y-1 text-xs">
+              {batchWarnings.map((check) => (
+                <li key={check.id} className="text-primary pl-3 border-l-2 border-[#D98F56]">
+                  {check.message}
+                </li>
+              ))}
+              {batchNotes.map((check) => (
+                <li key={check.id} className="text-muted pl-3 border-l-2 border-theme">
+                  {check.message}
+                </li>
+              ))}
+            </ul>
+            {batchWarnings.length > 0 && (
+              <p className="mt-2 text-[11px] text-muted">You can still generate. Empty cells are marked in the table below.</p>
+            )}
+          </section>
+        )}
+
         {/* rows */}
         <section className="border border-theme bg-surface rounded-lg overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-theme px-3 py-2">
@@ -728,10 +781,15 @@ export default function BatchGeneratorStudio({ template }: BatchGeneratorStudioP
                       </td>
 
                       {variables.map((v) => (
-                        <td key={v} className="py-1 px-1.5">
+                        <td
+                          key={v}
+                          className={`py-1 px-1.5 ${
+                            !optionalVariables.has(v) && isEmptyValue(rec.data[v]) ? "bg-[#D98F56]/10" : ""
+                          }`}
+                        >
                           <input
                             type="text"
-                            value={rec.data[v] !== undefined ? String(rec.data[v]) : ""}
+                            value={valueText(rec.data[v])}
                             disabled={isProcessingBatch}
                             onChange={(e) => {
                               const val = e.target.value;

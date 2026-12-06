@@ -28,6 +28,7 @@ It runs on free hosting. The PDF service sleeps when nobody uses it, so the firs
 
 - Upload an Excel, CSV or JSON file, or download a ready-made sample file to fill in.
 - Columns are matched to your values automatically, and you can change the match.
+- Before you generate, the page lists problems in the data: values with no column, empty cells, barcodes with characters a barcode cannot hold, and file names that repeat. Empty rows are skipped.
 - Every row becomes a PDF. Failed rows can be tried again.
 - Name the files with a pattern like `{{invoice_no}}` and download them all as one zip.
 

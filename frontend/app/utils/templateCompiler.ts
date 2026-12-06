@@ -33,9 +33,23 @@ export function wantsPageNumbers(template: TemplateModel): boolean {
 }
 
 // helper to escape html characters to prevent xss, tag injection, and document corruption
-export function escapeHtml(value: unknown): string {
+// a data value as plain text: null prints nothing, lists of plain values are joined with commas,
+// and other objects print nothing instead of "[object Object]"
+export function valueText(value: unknown): string {
   if (value === null || value === undefined) return "";
-  const str = String(value);
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") return String(value);
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => item !== null && item !== undefined && typeof item !== "object")
+      .map((item) => String(item))
+      .join(", ");
+  }
+  return "";
+}
+
+export function escapeHtml(value: unknown): string {
+  const str = valueText(value);
   return str
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -85,7 +99,7 @@ export function interpolateText(text: string, data: TemplateData): string {
 export function interpolateRawText(text: string, data: TemplateData): string {
   if (!text) return "";
   return text.replace(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g, (_match, key) => {
-    return data[key] !== undefined ? String(data[key]) : `{{${key}}}`;
+    return data[key] !== undefined ? valueText(data[key]) : `{{${key}}}`;
   });
 }
 
@@ -229,9 +243,13 @@ export async function compileTemplateToHtml(
         const displayValue = interpolateText(cfg.value, data);
         const isBarcode = cfg.codeType === "barcode";
         let codeVisualHtml = "";
+        // an empty value draws no code, so a pdf never carries a made-up code that scans as something real
+        const hasPayload = rawPayload.trim() !== "";
 
-        if (isBarcode) {
-          const barcodeSvg = generateBarcodeSvg(rawPayload || "DOC-0001", {
+        if (!hasPayload) {
+          codeVisualHtml = "";
+        } else if (isBarcode) {
+          const barcodeSvg = generateBarcodeSvg(rawPayload, {
             height: 48,
             barColor: primaryColor,
             showText: false,
@@ -240,7 +258,7 @@ export async function compileTemplateToHtml(
         } else {
           let qrDataUrl = "";
           try {
-            qrDataUrl = await QRCode.toDataURL(rawPayload || "https://example.com", {
+            qrDataUrl = await QRCode.toDataURL(rawPayload, {
               width: 120,
               margin: 1,
               color: {

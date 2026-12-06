@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { compileTemplateToHtml, wantsPageNumbers } from "../../utils/templateCompiler";
 import { compileCanvasToHtml } from "../../utils/canvasCompiler";
-import { templateRecordToModel } from "../../utils/templateRecord";
+import { templateRecordToModel, templateVariableNames } from "../../utils/templateRecord";
 import { TemplateModel, TemplateData } from "../../utils/templateTypes";
 import { hashApiKey } from "../../utils/apiKeyHelpers";
 import { createClient } from "../../utils/supabase/server";
@@ -12,6 +12,7 @@ import {
   countRecentGenerations,
 } from "../../utils/supabase/admin";
 import { checkRateLimit } from "../../utils/rateLimiter";
+import { templateDataNeeds } from "../../utils/batchDataChecks";
 
 // request size limits
 // room for a free design with a few uploaded images
@@ -131,8 +132,16 @@ export async function POST(req: NextRequest) {
       logSource = "excel_batch";
     }
 
-    if (!template) {
+    if (!template || typeof template !== "object" || Array.isArray(template)) {
       return NextResponse.json({ error: "template is required" }, { status: 400 });
+    }
+
+    // data is optional, but when given it must be named values, not a list or a single value
+    if (data !== undefined && data !== null && (typeof data !== "object" || Array.isArray(data))) {
+      return NextResponse.json(
+        { error: "Invalid data", details: 'data must be an object of named values, like { "customer_name": "Acme" }.' },
+        { status: 400 }
+      );
     }
 
     if (data && hasTooManyRows(data)) {
@@ -180,6 +189,13 @@ export async function POST(req: NextRequest) {
     if (recent !== null && recent >= limit) {
       return tooMany();
     }
+
+    // variables the template uses that the data does not have. they print as {{name}}, so the caller is told
+    // "show only when" variables may be left out on purpose, so they are not listed
+    const optionalVariables = new Set(templateDataNeeds(template as TemplateModel).optional);
+    const missingVariables = templateVariableNames(template as TemplateModel).filter(
+      (name) => !optionalVariables.has(name) && (!data || (data as TemplateData)[name] === undefined)
+    );
 
     // compile to print-ready html: free designs place elements on one page, flow templates stack sections
     const htmlContent =
@@ -260,6 +276,9 @@ export async function POST(req: NextRequest) {
         headers: {
           "Content-Type": "application/pdf",
           "Content-Disposition": `attachment; filename="${encodeURIComponent(template.name || "document")}.pdf"`,
+          ...(missingVariables.length > 0
+            ? { "X-Missing-Variables": missingVariables.slice(0, 50).join(",") }
+            : {}),
         },
       });
     } catch (workerErr) {

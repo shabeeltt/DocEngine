@@ -5,6 +5,31 @@ export interface ParsedSpreadsheetResult {
   headers: string[];
   rows: Record<string, unknown>[];
   totalRows: number;
+  // rows with nothing filled in, left out of rows
+  blankRows: number;
+}
+
+// checks that every row is an object and drops rows where every cell is empty
+export function prepareUploadedRows(input: unknown): ParsedSpreadsheetResult {
+  if (!Array.isArray(input) || input.length === 0) {
+    throw new Error("The data must be a non-empty list of rows.");
+  }
+  const rows: Record<string, unknown>[] = [];
+  let blankRows = 0;
+  input.forEach((row, index) => {
+    if (row === null || typeof row !== "object" || Array.isArray(row)) {
+      throw new Error(`Row ${index + 1} is not a set of named values. Each row must look like { "name": "value" }.`);
+    }
+    const values = Object.values(row as Record<string, unknown>);
+    const isBlank = values.every((v) => v === null || v === undefined || String(v).trim() === "");
+    if (isBlank) blankRows++;
+    else rows.push(row as Record<string, unknown>);
+  });
+  if (rows.length === 0) {
+    throw new Error("Every row is empty.");
+  }
+  const headers = Array.from(new Set(rows.flatMap((row) => Object.keys(row))));
+  return { headers, rows, totalRows: rows.length, blankRows };
 }
 
 // normalize string for fuzzy column-to-variable matching
@@ -67,20 +92,13 @@ export async function parseSpreadsheetFile(file: File): Promise<ParsedSpreadshee
   // 1. handle json format
   if (fileName.endsWith(".json")) {
     const text = await file.text();
-    const parsed = JSON.parse(text);
-    if (!Array.isArray(parsed) || parsed.length === 0) {
-      throw new Error("JSON file must contain a non-empty array of row objects.");
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      throw new Error("The JSON file could not be read. Check for a missing comma or quote.");
     }
-
-    const headers = Array.from(
-      new Set(parsed.flatMap((item) => (typeof item === "object" && item !== null ? Object.keys(item) : [])))
-    );
-
-    return {
-      headers,
-      rows: parsed,
-      totalRows: parsed.length,
-    };
+    return prepareUploadedRows(parsed);
   }
 
   // 2. handle excel (.xlsx, .xls) and text csv/tsv formats using SheetJS
@@ -104,16 +122,7 @@ export async function parseSpreadsheetFile(file: File): Promise<ParsedSpreadshee
     throw new Error("No data rows found in the spreadsheet.");
   }
 
-  // extract all unique headers from rows
-  const headers = Array.from(
-    new Set(rawRows.flatMap((row) => Object.keys(row)))
-  );
-
-  return {
-    headers,
-    rows: rawRows,
-    totalRows: rawRows.length,
-  };
+  return prepareUploadedRows(rawRows);
 }
 
 // parse raw text string (csv, tsv) using SheetJS to properly handle commas, quotes, and line breaks
@@ -140,15 +149,7 @@ export function parseSpreadsheetText(rawText: string): ParsedSpreadsheetResult {
     throw new Error("No valid data rows found in text.");
   }
 
-  const headers = Array.from(
-    new Set(rawRows.flatMap((row) => Object.keys(row)))
-  );
-
-  return {
-    headers,
-    rows: rawRows,
-    totalRows: rawRows.length,
-  };
+  return prepareUploadedRows(rawRows);
 }
 
 // spreadsheet rows are flat, so table rows use columns named "table.row.field".
